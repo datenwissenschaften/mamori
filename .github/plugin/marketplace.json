@@ -1,0 +1,12 @@
+{
+  "name": "mamori",
+  "owner": {
+    "name": "Dr. Franke Datenwissenschaften OÜ"
+  },
+  "plugins": [
+    {
+      "name": "mamori",
+      "source": "./"
+    }
+  ]
+}

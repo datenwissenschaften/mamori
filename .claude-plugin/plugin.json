@@ -1,0 +1,9 @@
+{
+  "name": "mamori",
+  "version": "1.0.0",
+  "description": "Hardening guidance for a small fleet of Dokku servers.",
+  "license": "MIT",
+  "author": {
+    "name": "Dr. Franke Datenwissenschaften OÜ"
+  }
+}

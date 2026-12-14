@@ -1,0 +1,13 @@
+{
+  "name": "mamori",
+  "description": "A marketplace for the Mamori skill.",
+  "owner": {
+    "name": "Dr. Franke Datenwissenschaften OÜ"
+  },
+  "plugins": [
+    {
+      "name": "mamori",
+      "source": "./"
+    }
+  ]
+}

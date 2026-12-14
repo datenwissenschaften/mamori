@@ -1,0 +1,15 @@
+{
+  "name": "mamori-skill",
+  "version": "1.0.0",
+  "description": "Hardening guidance for a small fleet of Dokku servers that deploy, sync and back up to each other.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/datenwissenschaften/mamori.git"
+  },
+  "files": [
+    "skills/mamori/",
+    "assets/"
+  ],
+  "private": true
+}

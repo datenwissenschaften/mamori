@@ -1,0 +1,14 @@
+{
+  "name": "mamori",
+  "version": "1.0.0",
+  "description": "Hardening guidance for a small fleet of Dokku servers.",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Mamori",
+    "shortDescription": "Guard the Fleet. Never Lock Yourself Out.",
+    "category": "Productivity",
+    "composerIcon": "./assets/mamori-logo.png",
+    "logo": "./assets/mamori-logo.png"
+  }
+}
