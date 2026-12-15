@@ -8,7 +8,7 @@ Mamori gives AI agents the hardening lessons that generic guides miss when a few
 
 Generic SSH, UFW and CIS hardening is covered by other skills, and CrowdSec itself by the official [CrowdSec skill](https://github.com/crowdsecurity/crowdsec-skill). Mamori assumes that baseline in one checklist and adds the rest.
 
-**8 lessons · 6 references · 6 example scripts**
+**9 lessons · 7 references · 6 example scripts**
 
 [Install](#installation) · [Read the skill](skills/mamori/SKILL.md) · [Example scripts](skills/mamori/scripts)
 
@@ -21,7 +21,8 @@ Generic SSH, UFW and CIS hardening is covered by other skills, and CrowdSec itse
 - **Lockouts.** Multi-key clients, home NAT, sshd drop-in order, and recovery through a jump host.
 - **A second nameserver.** NSD zone transfers with TSIG, registrar glue, and ACME hooks that wait for both servers.
 - **Secrets in a vault.** Agents get a short-lived vault session, and secrets move through pipes.
-- **Dokku runs every service.** Only the protection and network base layer stays on the host.
+- **Dokku runs every service.** Only the protection, network and monitoring base layer stays on the host.
+- **Every server is watched.** The Beszel agent runs on the host and dials a private hub, and every server has an uptime check from outside, a push heartbeat when it sits behind a router.
 
 ## Try it
 
