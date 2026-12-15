@@ -24,4 +24,5 @@ Only the protection and network base layer stays on the host, because it must ke
 
 - CrowdSec and its firewall bouncer, fail2ban, the firewall
 - WireGuard
+- the Beszel agent, so the server still reports when Docker is down (see [monitoring](monitoring.md))
 - Docker and Dokku themselves

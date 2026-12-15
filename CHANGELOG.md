@@ -4,6 +4,10 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+### Added
+
+- A monitoring reference and step: the Beszel agent on every server's host, registered in a private hub and proven to report, and an uptime check from outside for every server.
+
 ## [1.0.0] - 2026-12-14
 
 ### Added

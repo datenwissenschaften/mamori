@@ -1,6 +1,6 @@
 ---
 name: mamori
-description: Harden a small fleet of Dokku servers that deploy to, back up and sync secrets with each other, without locking anyone out. Use when installing or changing CrowdSec, fail2ban, firewalls, sshd, Docker-published ports, a secondary nameserver, or how agents reach secrets on such servers.
+description: Harden a small fleet of Dokku servers that deploy to, back up and sync secrets with each other, without locking anyone out. Use when installing or changing CrowdSec, fail2ban, firewalls, sshd, Docker-published ports, a secondary nameserver, server monitoring and uptime checks, or how agents reach secrets on such servers.
 license: MIT
 ---
 
@@ -15,7 +15,8 @@ Mamori covers what generic hardening guides miss when a few Dokku servers talk t
 3. **Keep a way back in.** Keep a second session open on every server you change. Change sshd only through a drop-in that sorts first, run `sshd -t`, and test a fresh login before closing anything. See [lockouts](references/lockouts.md).
 4. **Close the side doors.** Make the firewall bouncer filter Docker's forwarded traffic, and publish container ports only on interfaces that should reach them. See [Docker and Dokku](references/docker-and-dokku.md).
 5. **Mind the distribution.** Pin CrowdSec to its own repository on Ubuntu Pro, and write files with redirects on Ubuntu 26.04. See [Ubuntu](references/ubuntu.md).
-6. **Verify and report.** Each script ends with checks that fail when the protection is missing. Report what each check proved, on which server, and anything left unverified.
+6. **Watch every server.** Run the Beszel agent on every server's host, registered in the hub and dialing out to it over a private network, and prove each one reports. Give every server an uptime check from outside itself. See [monitoring](references/monitoring.md).
+7. **Verify and report.** Each script ends with checks that fail when the protection is missing. Report what each check proved, on which server, and anything left unverified.
 
 ## Baseline
 
@@ -28,7 +29,7 @@ Generic hardening is covered elsewhere. Mamori only expects it to be in place:
 
 ## Rules
 
-- Every service runs as a Dokku app: web apps, databases, caches, scheduled jobs, even the nameserver. Only the protection and network base layer stays on the host (CrowdSec, fail2ban, the firewall, WireGuard, Docker and Dokku themselves), because it must keep working when Docker breaks.
+- Every service runs as a Dokku app: web apps, databases, caches, scheduled jobs, even the nameserver. Only the protection, network and monitoring base layer stays on the host (CrowdSec, fail2ban, the firewall, WireGuard, the Beszel agent, Docker and Dokku themselves), because it must keep working when Docker breaks.
 - Secrets live in a vault such as Vaultwarden, never in chat, logs, shell history, or repositories. Move them through pipes. See [secrets](references/secrets.md).
 - A second nameserver needs TSIG transfers, glue at the registrar, and ACME hooks that wait for both servers. See [secondary nameserver](references/secondary-nameserver.md).
 - Scripts are idempotent, start with `set -euo pipefail`, take every required value as an argument, and have no defaults. A re-run that changes nothing restarts nothing.
@@ -41,6 +42,7 @@ Generic hardening is covered elsewhere. Mamori only expects it to be in place:
 - [Ubuntu](references/ubuntu.md) for the Ubuntu Pro CrowdSec trap and Rust coreutils.
 - [Secondary nameserver](references/secondary-nameserver.md) for NSD zone transfers, glue, and DNS-01.
 - [Secrets](references/secrets.md) for vault access by agents.
+- [Monitoring](references/monitoring.md) for the Beszel agent, a private hub, and uptime checks from outside.
 
 ## Scripts
 
