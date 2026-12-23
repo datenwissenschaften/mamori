@@ -16,7 +16,7 @@ Mamori hardens any Debian-family machine, a public server, a home server or a Ra
 4. **Close the side doors.** Make the firewall bouncer filter Docker's forwarded traffic, and publish container ports only on interfaces that should reach them. See [Docker and Dokku](references/docker-and-dokku.md).
 5. **Mind the distribution.** Pin CrowdSec to its own repository on Ubuntu Pro, and write files with redirects on Ubuntu 26.04. See [Ubuntu](references/ubuntu.md). Raspberry Pis and home machines get the same rules; see [home machines](references/home-machines.md).
 6. **Update and reboot on time.** Security updates install by themselves and reboot at a time set per machine, staggered so dependent machines never reboot together. See [updates and reboots](references/updates-and-reboots.md).
-7. **Clean up.** Remove what nobody runs, prune only what rebuilds itself, and ask before anything that holds data. Move services that run outside Dokku into it. See [clean-up](references/clean-up.md) and [migrating to Dokku](references/migrating-to-dokku.md).
+7. **Clean up and slim down.** Remove every package the machine does not need with `slim.sh`, prune only what rebuilds itself, and ask before anything that holds data. Move services that run outside Dokku into it. See [clean-up](references/clean-up.md) and [migrating to Dokku](references/migrating-to-dokku.md).
 8. **Watch every machine.** Run the Beszel agent on every machine's host, registered in the hub and dialing out to it over a private network, and prove each one reports. Give every server an uptime check from outside itself. See [monitoring](references/monitoring.md).
 9. **Verify and report.** Each script ends with checks that fail when the protection is missing. Report what each check proved, on which server, and anything left unverified.
 
@@ -28,6 +28,8 @@ Mamori hardens any Debian-family machine, a public server, a home server or a Ra
 - UFW denies incoming traffic by default, opens SSH and the given ports to everyone, and every port to trusted addresses.
 - CrowdSec with the nftables bouncer and fail2ban, both trusting the fleet and the admin network. CrowdSec itself (collections, scenarios, the hub, the console) follows the official [CrowdSec skill](https://github.com/crowdsecurity/crowdsec-skill).
 - `unattended-upgrades` installs security updates and reboots at the given time.
+- Kernel settings that hide kernel addresses and logs, block unprivileged BPF, and refuse ICMP redirects and source routes. Forwarding stays as Docker and WireGuard need it.
+- Only what the machine needs is installed: `slim.sh` removes the rest.
 
 ## Rules
 
@@ -48,10 +50,12 @@ Mamori hardens any Debian-family machine, a public server, a home server or a Ra
 - [Updates and reboots](references/updates-and-reboots.md) for automatic reboot times and catching up a machine that fell behind.
 - [Clean-up](references/clean-up.md) for what may be pruned and what needs the owner.
 - [Migrating to Dokku](references/migrating-to-dokku.md) for moving Compose stacks into Dokku apps.
+- [Lean machines](references/lean-machines.md) for removing unneeded packages and services, and keeping a small machine fast.
 - [Home machines](references/home-machines.md) for Raspberry Pis and machines behind a home router or often switched off.
 
 ## Scripts
 
+- [slim.sh](scripts/slim.sh) runs on a machine as root: `slim.sh <plan|apply> [<package-to-keep>...]`. It removes desktops, display servers, VNC, browsers and desktop apps with what only they pulled in, and printing, Bluetooth and modem packages whose service does not run, and boots the machine without a desktop. It refuses when the removal would take the package of a running service. See [lean machines](references/lean-machines.md).
 - [harden.sh](scripts/harden.sh) runs on a machine as root: `harden.sh <reboot-time> <open-ports|none> <trusted>...`. It applies the baseline, trusts the given addresses in the firewall, CrowdSec and fail2ban, and verifies the result.
 - [setup.sh](scripts/setup.sh) runs on the admin machine: `setup.sh <alias> <reboot-time> <open-ports|none> <trusted-networks> [<peer-alias>...]`, with the trusted networks comma-separated (the admin network, a LAN, a WireGuard network). It refuses to start until a key login works, resolves the peers from `ssh -G`, runs `harden.sh`, and proves a fresh login afterwards.
 - [nameserver/secondary.sh](scripts/nameserver/secondary.sh) runs on the admin machine. It makes one server the TSIG secondary of another's NSD with [primary.sh](scripts/nameserver/primary.sh), [secondary-host.sh](scripts/nameserver/secondary-host.sh), and [zones-to-secondary.awk](scripts/nameserver/zones-to-secondary.awk).

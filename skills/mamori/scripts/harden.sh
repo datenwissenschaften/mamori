@@ -46,6 +46,27 @@ readonly PERIODIC=/etc/apt/apt.conf.d/20auto-upgrades
 readonly PERIODIC_RULES='APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";'
 readonly REBOOT=/etc/apt/apt.conf.d/52mamori-reboot
+readonly KERNEL=/etc/sysctl.d/90-mamori.conf
+# Safe on every machine: forwarding and reverse-path filtering stay as Docker and WireGuard need them.
+readonly KERNEL_RULES="kernel.kptr_restrict = 2
+kernel.dmesg_restrict = 1
+kernel.unprivileged_bpf_disabled = 1
+net.core.bpf_jit_harden = 2
+kernel.yama.ptrace_scope = 1
+fs.protected_fifos = 2
+fs.protected_regular = 2
+fs.suid_dumpable = 0
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv6.conf.all.accept_redirects = 0
+net.ipv6.conf.default.accept_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv6.conf.all.accept_source_route = 0
+net.ipv4.conf.all.log_martians = 1
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+net.ipv4.tcp_syncookies = 1"
 readonly SSH_JOURNAL_ACQUISITION="source: journalctl
 journalctl_filter:
   - _SYSTEMD_UNIT=ssh.service
@@ -172,6 +193,11 @@ configure_firewall() {
     ufw --force enable >/dev/null
 }
 
+configure_kernel() {
+    changed_file "${KERNEL}" "${KERNEL_RULES}" || return 0
+    sysctl --system >/dev/null
+}
+
 configure_updates() {
     changed_file "${PERIODIC}" "${PERIODIC_RULES}" || true
     changed_file "${REBOOT}" "Unattended-Upgrade::Automatic-Reboot \"true\";
@@ -185,6 +211,8 @@ failed_login() {
 verify() {
     local entry
     sshd -T | grep -x "passwordauthentication no" >/dev/null || die "sshd still accepts passwords"
+    [[ "$(sysctl -n kernel.kptr_restrict)" == 2 && "$(sysctl -n net.ipv4.conf.all.accept_redirects)" == 0 ]] ||
+        die "The kernel did not take the Mamori settings in ${KERNEL}"
     ufw status verbose | grep -x "Status: active" >/dev/null || die "The firewall is not active"
     ufw status verbose | grep "deny (incoming)" >/dev/null || die "The firewall does not deny incoming traffic by default"
     cscli lapi status >/dev/null || die "The CrowdSec local API does not answer"
@@ -214,6 +242,7 @@ main() {
     install_packages fail2ban ufw unattended-upgrades
     configure_sshd
     configure_firewall "${ports}" "$@"
+    configure_kernel
     configure_updates "${reboot_time}"
     [[ -e "${REPOSITORY}" ]] || curl --fail --silent --show-error --location "${REPOSITORY_SCRIPT}" | sh >/dev/null
     changed_file "${PIN}" "${PIN_RULE}" || true

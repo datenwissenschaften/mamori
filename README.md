@@ -8,13 +8,14 @@ Mamori gives AI agents one way to harden and clean up any Debian, Ubuntu or Rasp
 
 CrowdSec itself is covered by the official [CrowdSec skill](https://github.com/crowdsecurity/crowdsec-skill).
 
-**9 steps · 11 references · 6 scripts**
+**9 steps · 12 references · 7 scripts**
 
 [Install](#installation) · [Read the skill](skills/mamori/SKILL.md) · [Example scripts](skills/mamori/scripts)
 
 ## What it covers
 
 - **One baseline, every machine.** Keys-only SSH, a firewall that denies by default, CrowdSec and fail2ban, and security updates that reboot at a time set per machine. `setup.sh` refuses to start until a key login works and proves a fresh login at the end.
+- **Lean machines.** `slim.sh` removes desktops, browsers, and printing, Bluetooth and modem support nothing uses, with what only they pulled in, and refuses when that would take a running service.
 - **Home machines and Raspberry Pis.** The same rules behind a home router: NAT is no firewall.
 - **Clean-up and migration.** What may be pruned without asking, what needs the owner, and how Compose stacks become Dokku apps.
 - **Fleet allowlists.** Every server that ssh-es into another, and the admin's home network, sits in fail2ban `ignoreip` and a CrowdSec parser whitelist on every server. Addresses come from `ssh -G` at run time, and each peer is proven unbannable.

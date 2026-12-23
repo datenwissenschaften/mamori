@@ -58,6 +58,12 @@ fail2ban-client() {
     esac
 }
 nft() { [[ "\${FORWARD_HOOK}" == yes ]]; }
+sysctl() {
+    case "$1" in
+    --system) echo "sysctl --system" >>"\${CALLS}" ;;
+    -n) [[ "\${SYSCTL_APPLIED}" == yes ]] && sed -n "s/^$2 = //p" "\${SYSCTL_FILE}" ;;
+    esac
+}
 ss() { [[ "\${PORT_8080}" == taken ]] && echo 'LISTEN 0 511 0.0.0.0:8080 0.0.0.0:* users:(("niwa",pid=7,fd=3))'; return 0; }
 `;
 
@@ -92,6 +98,7 @@ function harden(
     sshdValid,
     passwords,
     port8080,
+    sysctlApplied,
   },
 ) {
   const calls = join(root, "calls");
@@ -115,6 +122,8 @@ function harden(
         SSHD_VALID: sshdValid,
         PASSWORDS: passwords,
         PORT_8080: port8080,
+        SYSCTL_APPLIED: sysctlApplied,
+        SYSCTL_FILE: join(root, "etc/sysctl.d/90-mamori.conf"),
       },
     },
   );
@@ -136,6 +145,7 @@ const healthy = {
   sshdValid: "yes",
   passwords: "no",
   port8080: "free",
+  sysctlApplied: "yes",
 };
 const read = (root, path) => readFileSync(join(root, path), "utf8");
 
@@ -408,4 +418,34 @@ test("a free port 8080 leaves CrowdSec's local API where it is", () => {
     read(root, "etc/crowdsec/local_api_credentials.yaml"),
     /^url: http:\/\/127\.0\.0\.1:8080$/m,
   );
+});
+
+test("the kernel hides its addresses and logs, refuses redirects and source routes, and keeps forwarding for Docker", () => {
+  const root = server();
+  const { status, stderr, calls } = harden(root, healthy);
+  assert.equal(status, 0, stderr);
+  const settings = read(root, "etc/sysctl.d/90-mamori.conf");
+  for (const line of [
+    "kernel.kptr_restrict = 2",
+    "kernel.dmesg_restrict = 1",
+    "kernel.unprivileged_bpf_disabled = 1",
+    "fs.protected_regular = 2",
+    "fs.suid_dumpable = 0",
+    "net.ipv4.conf.all.accept_redirects = 0",
+    "net.ipv4.conf.all.send_redirects = 0",
+    "net.ipv4.conf.all.accept_source_route = 0",
+    "net.ipv4.tcp_syncookies = 1",
+  ])
+    assert.ok(settings.includes(line), line);
+  assert.ok(!/ip_forward|rp_filter/.test(settings), settings);
+  assert.ok(calls.includes("sysctl --system"));
+});
+
+test("kernel settings the kernel did not take fail the run", () => {
+  const { status, stderr } = harden(server(), {
+    ...healthy,
+    sysctlApplied: "no",
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, /kernel/);
 });
