@@ -8,7 +8,7 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ### Added
 
-- `slim.sh <plan|apply> [<package-to-keep>...]` removes every package a server or home server does not need: desktops, display servers and managers, VNC, browsers and desktop apps always, printing, Bluetooth and modem packages only while their service does not run, and what only they pulled in. It boots the machine without a desktop and refuses before changing anything when the removal would take the package of a running service.
+- `slim.sh <plan|apply> [<package-to-keep>...]` removes every package a server or home server does not need: desktops, display servers and managers, VNC, browsers and desktop apps, and the desktop's helpers (boot splash, account service, graphical package manager) always, printing, Bluetooth and modem packages only while their service does not run, and what only they pulled in. It boots the machine without a desktop and refuses before changing anything when the removal would take the package of a running service.
 - `harden.sh` sets kernel hardening in `/etc/sysctl.d/90-mamori.conf` (kernel addresses and logs hidden, unprivileged BPF off, no ICMP redirects or source routes, SYN cookies) and verifies the kernel took it. Forwarding and reverse-path filtering stay as Docker and WireGuard need them.
 - A lean machines reference: services, Raspberry Pi memory and radios, and checking Bluetooth users before removing it.
 
