@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Runs on one server as root: CrowdSec with its nftables bouncer and fail2ban, both allowing the fleet.
-# Usage: harden.sh <address-or-network>...
+# Runs on one machine as root (Debian, Ubuntu or Raspberry Pi OS; amd64 or arm64): keys-only SSH, a firewall,
+# CrowdSec with its nftables bouncer and fail2ban, and security updates that reboot at a set time.
+# Trusted addresses (the fleet and the admin network) are never banned and reach every port.
+# Usage: harden.sh <reboot-time HH:MM> <open-ports, e.g. 80,443,53, or none> <trusted address-or-network>...
 set -euo pipefail
 
 readonly REPOSITORY_SCRIPT=https://install.crowdsec.net
@@ -24,6 +26,17 @@ readonly NGINX_ACQUISITION="filenames:
   - ${NGINX_LOGS}/*-access.log
 labels:
   type: nginx"
+readonly SSHD_DROP_IN=/etc/ssh/sshd_config.d/00-mamori.conf
+# sshd keeps the first value it reads, so this drop-in must sort before every other one.
+readonly SSHD_RULES="PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password"
+readonly FIREWALL_STATE=/etc/mamori/firewall
+readonly SSH_PORT=22/tcp
+readonly PERIODIC=/etc/apt/apt.conf.d/20auto-upgrades
+readonly PERIODIC_RULES='APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";'
+readonly REBOOT=/etc/apt/apt.conf.d/52mamori-reboot
 readonly SSH_JOURNAL_ACQUISITION="source: journalctl
 journalctl_filter:
   - _SYSTEMD_UNIT=ssh.service
@@ -100,16 +113,60 @@ configure_fail2ban() {
     fail2ban-client reload >/dev/null
 }
 
+configure_sshd() {
+    changed_file "${SSHD_DROP_IN}" "${SSHD_RULES}" || return 0
+    if ! sshd -t; then
+        rm -f "${SSHD_DROP_IN}"
+        die "sshd refused the Mamori drop-in, so it was removed again"
+    fi
+    # A reload keeps every open session, which is the way back in if the new rules shut someone out.
+    systemctl reload ssh
+}
+
+firewall_rules() {
+    local ports="$1" entry port
+    shift
+    echo "default deny incoming"
+    echo "default allow outgoing"
+    echo "allow ${SSH_PORT}"
+    if [[ "${ports}" != none ]]; then
+        for port in ${ports//,/ }; do echo "allow ${port}"; done
+    fi
+    for entry in "$@"; do echo "allow from ${entry}"; done
+}
+
+configure_firewall() {
+    local rules rule
+    rules="$(firewall_rules "$@")"
+    changed_file "${FIREWALL_STATE}" "${rules}" || return 0
+    while read -r rule; do
+        # shellcheck disable=SC2086 # each rule is a list of ufw arguments
+        ufw ${rule} >/dev/null
+    done <<<"${rules}"
+    ufw --force enable >/dev/null
+}
+
+configure_updates() {
+    changed_file "${PERIODIC}" "${PERIODIC_RULES}" || true
+    changed_file "${REBOOT}" "Unattended-Upgrade::Automatic-Reboot \"true\";
+Unattended-Upgrade::Automatic-Reboot-Time \"$1\";" || true
+}
+
 failed_login() {
     echo "Dec 14 10:00:00 server sshd[1]: Failed password for invalid user probe from $1 port 22 ssh2"
 }
 
 verify() {
     local entry
+    sshd -T | grep -qx "passwordauthentication no" || die "sshd still accepts passwords"
+    ufw status verbose | grep -qx "Status: active" || die "The firewall is not active"
+    ufw status verbose | grep -q "deny (incoming)" || die "The firewall does not deny incoming traffic by default"
     cscli lapi status >/dev/null || die "The CrowdSec local API does not answer"
     cscli bouncers list -o raw | grep '^cs-firewall-bouncer-' >/dev/null || die "The firewall bouncer is not registered"
-    # Docker's published ports bypass the input hook, so the bouncer must also drop in forward.
-    nft list chain ip crowdsec crowdsec-chain-forward >/dev/null || die "The bouncer does not filter forwarded traffic"
+    # Docker's published ports bypass the input hook, so on a Docker host the bouncer must also drop in forward.
+    if systemctl is-active --quiet docker; then
+        nft list chain ip crowdsec crowdsec-chain-forward >/dev/null || die "The bouncer does not filter forwarded traffic"
+    fi
     fail2ban-client status sshd >/dev/null || die "The fail2ban jail sshd is not running"
     for entry in "$@"; do
         fail2ban-client get sshd ignoreip | awk -v entry="${entry}" '$NF == entry { found = 1 } END { exit !found }' ||
@@ -120,11 +177,18 @@ verify() {
 }
 
 main() {
-    (($# > 0)) || die "pass the addresses and networks to allow"
+    (($# > 2)) || die "pass the reboot time, the open ports and the trusted addresses and networks"
+    local reboot_time="$1" ports="$2"
+    shift 2
+    [[ "${reboot_time}" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || die "pass the reboot time as HH:MM"
+    [[ "${ports}" == none || "${ports}" =~ ^[0-9]{1,5}(,[0-9]{1,5})*$ ]] || die "pass the open ports as 80,443 or none"
     python3 -I -c 'import ipaddress, sys; [ipaddress.ip_network(entry) for entry in sys.argv[1:]]' "$@" ||
         die "pass IP addresses or networks without host bits"
     export DEBIAN_FRONTEND=noninteractive
-    install_packages fail2ban
+    install_packages fail2ban ufw unattended-upgrades
+    configure_sshd
+    configure_firewall "${ports}" "$@"
+    configure_updates "${reboot_time}"
     [[ -e "${REPOSITORY}" ]] || curl --fail --silent --show-error --location "${REPOSITORY_SCRIPT}" | sh >/dev/null
     changed_file "${PIN}" "${PIN_RULE}" || true
     refuse_old_crowdsec
@@ -134,7 +198,7 @@ main() {
     configure_crowdsec "$@"
     configure_fail2ban "$@"
     verify "$@"
-    echo "Hardened: CrowdSec with the firewall bouncer and fail2ban allow $# addresses and networks."
+    echo "Hardened: keys-only SSH, a firewall open on SSH and ${ports}, reboots at ${reboot_time}; CrowdSec and fail2ban trust $# addresses and networks."
 }
 
 [[ "${BASH_SOURCE[0]}" != "${0}" ]] || main "$@"

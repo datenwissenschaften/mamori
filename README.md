@@ -4,16 +4,19 @@
 
 **Guard the Fleet. Never Lock Yourself Out.**
 
-Mamori gives AI agents the hardening lessons that generic guides miss when a few Dokku servers deploy to, back up and sync secrets with each other. Allow the fleet before anything can ban it, close the doors Docker opens around the firewall, and keep a way back in.
+Mamori gives AI agents one way to harden and clean up any Debian, Ubuntu or Raspberry Pi OS machine, on amd64 or arm64: a public server, a home server, a Raspberry Pi, or a fleet that deploys to, backs up and syncs secrets with each other, with or without Docker and Dokku. One script applies the baseline everywhere; machines differ only in which ports are open, which addresses they trust, and when they reboot. On top it adds the lessons generic guides miss: allow the fleet before anything can ban it, close the doors Docker opens around the firewall, and keep a way back in.
 
-Generic SSH, UFW and CIS hardening is covered by other skills, and CrowdSec itself by the official [CrowdSec skill](https://github.com/crowdsecurity/crowdsec-skill). Mamori assumes that baseline in one checklist and adds the rest.
+CrowdSec itself is covered by the official [CrowdSec skill](https://github.com/crowdsecurity/crowdsec-skill).
 
-**9 lessons · 7 references · 6 example scripts**
+**9 steps · 11 references · 6 scripts**
 
 [Install](#installation) · [Read the skill](skills/mamori/SKILL.md) · [Example scripts](skills/mamori/scripts)
 
 ## What it covers
 
+- **One baseline, every machine.** Keys-only SSH, a firewall that denies by default, CrowdSec and fail2ban, and security updates that reboot at a time set per machine. `setup.sh` refuses to start until a key login works and proves a fresh login at the end.
+- **Home machines and Raspberry Pis.** The same rules behind a home router: NAT is no firewall.
+- **Clean-up and migration.** What may be pruned without asking, what needs the owner, and how Compose stacks become Dokku apps.
 - **Fleet allowlists.** Every server that ssh-es into another, and the admin's home network, sits in fail2ban `ignoreip` and a CrowdSec parser whitelist on every server. Addresses come from `ssh -G` at run time, and each peer is proven unbannable.
 - **Docker routes around the firewall.** The CrowdSec bouncer must hook `forward`, or banned addresses still reach published container ports. UFW alone does not protect them.
 - **The Ubuntu Pro trap.** Ubuntu Pro's CrowdSec 1.4 outranks the current release until you pin the CrowdSec repository.
@@ -21,7 +24,7 @@ Generic SSH, UFW and CIS hardening is covered by other skills, and CrowdSec itse
 - **Lockouts.** Multi-key clients, home NAT, sshd drop-in order, and recovery through a jump host.
 - **A second nameserver.** NSD zone transfers with TSIG, registrar glue, and ACME hooks that wait for both servers.
 - **Secrets in a vault.** Agents get a short-lived vault session, and secrets move through pipes.
-- **Dokku runs every service.** Only the protection, network and monitoring base layer stays on the host.
+- **Dokku runs every service where Dokku runs.** Only the protection, network and monitoring base layer stays on the host, including a home network's DNS.
 - **Every server is watched.** The Beszel agent runs on the host and dials a private hub, and every server has an uptime check from outside, a push heartbeat when it sits behind a router.
 
 ## Try it
