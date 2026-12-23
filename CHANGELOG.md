@@ -4,6 +4,12 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-23
+
+### Fixed
+
+- A machine that already serves port 8080 (common at home) gets CrowdSec's local API on `127.0.0.1:6464` through `.local` overrides, written before CrowdSec and its bouncer are installed. Before, CrowdSec could not start and the bouncer failed with `invalid character '<'`, because it read the other program's web page.
+
 ## [2.0.0] - 2026-12-23
 
 ### Changed
@@ -29,6 +35,7 @@ All notable changes to the Mamori skill are documented here. The format follows 
 - Example scripts that harden a server with CrowdSec, its nftables bouncer and fail2ban, and that add a TSIG secondary to NSD, with tests.
 - Claude Code, Codex, and GitHub Copilot plugin manifests and marketplaces.
 
-[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/datenwissenschaften/mamori/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/datenwissenschaften/mamori/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/datenwissenschaften/mamori/releases/tag/v1.0.0
