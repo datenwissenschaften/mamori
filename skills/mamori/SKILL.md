@@ -53,5 +53,5 @@ Mamori hardens any Debian-family machine, a public server, a home server or a Ra
 ## Scripts
 
 - [harden.sh](scripts/harden.sh) runs on a machine as root: `harden.sh <reboot-time> <open-ports|none> <trusted>...`. It applies the baseline, trusts the given addresses in the firewall, CrowdSec and fail2ban, and verifies the result.
-- [setup.sh](scripts/setup.sh) runs on the admin machine: `setup.sh <alias> <reboot-time> <open-ports|none> <admin-network> [<peer-alias>...]`. It refuses to start until a key login works, resolves the peers from `ssh -G`, runs `harden.sh`, and proves a fresh login afterwards.
+- [setup.sh](scripts/setup.sh) runs on the admin machine: `setup.sh <alias> <reboot-time> <open-ports|none> <trusted-networks> [<peer-alias>...]`, with the trusted networks comma-separated (the admin network, a LAN, a WireGuard network). It refuses to start until a key login works, resolves the peers from `ssh -G`, runs `harden.sh`, and proves a fresh login afterwards.
 - [nameserver/secondary.sh](scripts/nameserver/secondary.sh) runs on the admin machine. It makes one server the TSIG secondary of another's NSD with [primary.sh](scripts/nameserver/primary.sh), [secondary-host.sh](scripts/nameserver/secondary-host.sh), and [zones-to-secondary.awk](scripts/nameserver/zones-to-secondary.awk).

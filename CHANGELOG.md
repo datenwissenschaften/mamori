@@ -9,10 +9,12 @@ All notable changes to the Mamori skill are documented here. The format follows 
 ### Changed
 
 - Mamori works on any Debian, Ubuntu or Raspberry Pi OS machine, amd64 or arm64, alone or in a fleet, with or without Docker and Dokku.
-- **Breaking:** `harden.sh <reboot-time> <open-ports|none> <trusted>...` and `setup.sh <alias> <reboot-time> <open-ports|none> <admin-network> [<peer-alias>...]`. Peers are optional, so a single machine needs only the admin network.
+- **Breaking:** `harden.sh <reboot-time> <open-ports|none> <trusted>...` and `setup.sh <alias> <reboot-time> <open-ports|none> <trusted-networks> [<peer-alias>...]`, with the trusted networks comma-separated (an admin network, a home LAN, a WireGuard network). Peers are optional, so a single machine needs only its networks.
 - `harden.sh` applies the baseline it used to assume: keys-only SSH through a drop-in that sorts first (removed again when `sshd -t` refuses it), UFW denying by default with SSH and the given ports open and every port open to trusted addresses, and unattended upgrades that reboot at the given time. It verifies each.
 - The forward-hook check only applies where Docker runs.
 - `setup.sh` refuses to start until a key login works and proves a fresh login at the end.
+- fail2ban's allowlist moves to `zz-mamori-allowlist.local`, which sorts last and keeps the entries other tools wrote: fail2ban keeps one `ignoreip`, and the last file read replaced Mamori's.
+- The checks read each tool's whole output, so a long `sshd -T` or `ufw status` no longer fails a run through a broken pipe.
 
 ### Added
 

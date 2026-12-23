@@ -35,12 +35,12 @@ systemctl() {
     esac
 }
 ufw() {
-    case "$1" in status) echo "Status: \${UFW}"; echo "Default: deny (incoming), allow (outgoing), disabled (routed)" ;; *) echo "ufw $*" >>"\${CALLS}" ;; esac
+    case "$1" in status) echo "Status: \${UFW}"; echo "Default: deny (incoming), allow (outgoing), disabled (routed)"; seq 100000 ;; *) echo "ufw $*" >>"\${CALLS}" ;; esac
 }
 sshd() {
     case "$1" in
     -t) echo "sshd -t" >>"\${CALLS}"; [[ "\${SSHD_VALID}" == yes ]] ;;
-    -T) printf 'passwordauthentication %s\\nkbdinteractiveauthentication no\\n' "\${PASSWORDS}" ;;
+    -T) printf 'passwordauthentication %s\\nkbdinteractiveauthentication no\\n' "\${PASSWORDS}"; seq 100000 ;;
     esac
 }
 cscli() {
@@ -155,8 +155,33 @@ test("a new server gets CrowdSec with the bouncer and allows every peer in both 
   for (const entry of ALLOWED)
     assert.ok(whitelist.includes(`"${entry}"`), entry);
   assert.equal(
-    read(root, "etc/fail2ban/jail.d/mamori-allowlist.local"),
+    read(root, "etc/fail2ban/jail.d/zz-mamori-allowlist.local"),
     `[DEFAULT]\nignoreip = 127.0.0.1/8 ::1 ${ALLOWED.join(" ")}\n`,
+  );
+});
+
+test("an allowlist another tool wrote is kept in Mamori's file, which sorts last, and Mamori 1's file goes", () => {
+  const root = server();
+  mkdirSync(join(root, "etc/fail2ban/jail.d"), { recursive: true });
+  writeFileSync(
+    join(root, "etc/fail2ban/jail.d/mamori-allowlist.local"),
+    "[DEFAULT]\nignoreip = 127.0.0.1/8\n",
+  );
+  writeFileSync(
+    join(root, "etc/fail2ban/jail.d/suite-allowlist.local"),
+    `[DEFAULT]\nignoreip = 127.0.0.1/8 ::1 ${PEERS[0]} 192.0.2.7\n`,
+  );
+  const { status, stderr } = harden(root, healthy);
+  assert.equal(status, 0, stderr);
+  assert.ok(
+    !existsSync(join(root, "etc/fail2ban/jail.d/mamori-allowlist.local")),
+  );
+  assert.match(
+    read(root, "etc/fail2ban/jail.d/zz-mamori-allowlist.local"),
+    new RegExp(
+      `^ignoreip = 127.0.0.1/8 ::1 ${ALLOWED.join(" ")} 192.0.2.7$`,
+      "m",
+    ),
   );
 });
 

@@ -32,3 +32,7 @@ cscli explain --type syslog --log "Dec 14 10:00:00 server sshd[1]: Failed passwo
 ```
 
 The first must list the peer. The second must say `ignored by whitelist`. `harden.sh` runs both for every allowed entry and fails on the first that could be banned.
+
+## fail2ban keeps one ignoreip
+
+`ignoreip` in `[DEFAULT]` is one value, and the file read last wins: a second tool's `jail.d/*.local` silently replaces the first one's list. `%(known/ignoreip)s` does not help there, because fail2ban cannot resolve it in `[DEFAULT]` and the reload fails. `harden.sh` therefore writes `zz-mamori-allowlist.local`, which sorts last, and merges in the entries of every other jail file. Check the effective list with `fail2ban-client get sshd ignoreip`, never the files.
