@@ -4,7 +4,7 @@ A Raspberry Pi or a home server behind the owner's router gets the same baseline
 
 ## Arguments
 
-- Trusted: the LAN in CIDR form, the WireGuard network, and every machine that connects to it (backups, monitoring hubs).
+- Trusted: the LAN and the WireGuard network in CIDR form (`setup.sh` takes them comma-separated), and every machine that connects to it (backups, monitoring hubs).
 - Open ports: usually `none`. A DNS server for the LAN needs no open port, because the LAN is trusted. A port forwarded on the router is open to everyone and belongs in the list.
 - Reboot time: staggered with the machines that depend on it, for example after the public servers.
 

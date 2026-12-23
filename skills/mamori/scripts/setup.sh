@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Runs on the admin machine: copies harden.sh to a machine and runs it with the admin network and every peer trusted.
-# Usage: setup.sh <ssh-alias> <reboot-time HH:MM> <open-ports, e.g. 80,443, or none> <admin-network-cidr> [<peer-alias>...]
+# Runs on the admin machine: copies harden.sh to a machine and runs it with the trusted networks and every peer trusted.
+# Usage: setup.sh <ssh-alias> <reboot-time HH:MM> <open-ports, e.g. 80,443, or none> <trusted-networks, e.g. 198.51.100.0/24,10.0.0.0/24> [<peer-alias>...]
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 readonly MACHINE="${1:?pass the ssh alias of the machine to harden}"
 readonly REBOOT_TIME="${2:?pass the time of day for automatic reboots, HH:MM}"
 readonly OPEN_PORTS="${3:?pass the ports open to everyone, e.g. 80,443, or none}"
-readonly ADMIN_NETWORK="${4:?pass the admin network in CIDR form}"
+readonly NETWORKS="${4:?pass the trusted networks in CIDR form, comma-separated}"
 shift 4
 readonly PEERS=("$@")
 readonly HARDEN=/usr/local/lib/mamori/harden.sh
@@ -18,11 +18,13 @@ address() {
     ssh -G "$1" | awk '$1 == "hostname" { print $2 }'
 }
 
-[[ "${ADMIN_NETWORK}" == */* ]] || { echo "the admin network must be in CIDR form" >&2; exit 1; }
+IFS=, read -ra trusted <<<"${NETWORKS}"
+for network in "${trusted[@]}"; do
+    [[ "${network}" == */* ]] || { echo "${network} is not in CIDR form" >&2; exit 1; }
+done
 # Before passwords go, a key login must already work.
 ssh "${FRESH[@]}" "${MACHINE}" true || { echo "${MACHINE} does not accept your key yet; add it first" >&2; exit 1; }
 # Peers ssh into each other for deploys, secrets and backups, so none may ban another.
-trusted=("${ADMIN_NETWORK}")
 for peer in "${PEERS[@]}"; do
     trusted+=("$(address "${peer}")")
 done

@@ -18,7 +18,9 @@ readonly COLLECTIONS=(crowdsecurity/linux crowdsecurity/sshd)
 readonly WEB_COLLECTIONS=(crowdsecurity/nginx crowdsecurity/base-http-scenarios)
 readonly ACQUISITION=/etc/crowdsec/acquis.d
 readonly WHITELIST=/etc/crowdsec/parsers/s02-enrich/mamori-allowlist.yaml
-readonly IGNORE=/etc/fail2ban/jail.d/mamori-allowlist.local
+# fail2ban keeps one ignoreip and the file read last wins, so Mamori's sorts last and extends what came before.
+readonly IGNORE=/etc/fail2ban/jail.d/zz-mamori-allowlist.local
+readonly OLD_IGNORE=/etc/fail2ban/jail.d/mamori-allowlist.local
 readonly LOOPBACK="127.0.0.1/8 ::1"
 readonly AUTH_LOG=/var/log/auth.log
 readonly NGINX_LOGS=/var/log/nginx
@@ -108,9 +110,26 @@ configure_crowdsec() {
     ((restart == 0)) || systemctl restart crowdsec
 }
 
+# The ignoreip entries of every other fail2ban file, which Mamori's file would otherwise replace.
+ignored_elsewhere() {
+    local file
+    for file in /etc/fail2ban/jail.local /etc/fail2ban/jail.d/*.conf /etc/fail2ban/jail.d/*.local; do
+        [[ -f "${file}" && "${file}" != "${IGNORE}" && "${file}" != "${OLD_IGNORE}" ]] || continue
+        sed -n 's/^[[:space:]]*ignoreip[[:space:]]*=//p' "${file}"
+    done | tr -s ' \t' '\n\n'
+}
+
 configure_fail2ban() {
-    changed_file "${IGNORE}" "$(printf '[DEFAULT]\nignoreip = %s %s' "${LOOPBACK}" "$*")" || return 0
-    fail2ban-client reload >/dev/null
+    local reload=0 entry entries=()
+    if [[ -e "${OLD_IGNORE}" ]]; then
+        rm -f "${OLD_IGNORE}"
+        reload=1
+    fi
+    for entry in ${LOOPBACK} "$@" $(ignored_elsewhere); do
+        if [[ -n "${entry}" && " ${entries[*]} " != *" ${entry} "* ]]; then entries+=("${entry}"); fi
+    done
+    changed_file "${IGNORE}" "$(printf '[DEFAULT]\nignoreip = %s' "${entries[*]}")" && reload=1
+    ((reload == 0)) || fail2ban-client reload >/dev/null
 }
 
 configure_sshd() {
@@ -158,9 +177,9 @@ failed_login() {
 
 verify() {
     local entry
-    sshd -T | grep -qx "passwordauthentication no" || die "sshd still accepts passwords"
-    ufw status verbose | grep -qx "Status: active" || die "The firewall is not active"
-    ufw status verbose | grep -q "deny (incoming)" || die "The firewall does not deny incoming traffic by default"
+    sshd -T | grep -x "passwordauthentication no" >/dev/null || die "sshd still accepts passwords"
+    ufw status verbose | grep -x "Status: active" >/dev/null || die "The firewall is not active"
+    ufw status verbose | grep "deny (incoming)" >/dev/null || die "The firewall does not deny incoming traffic by default"
     cscli lapi status >/dev/null || die "The CrowdSec local API does not answer"
     cscli bouncers list -o raw | grep '^cs-firewall-bouncer-' >/dev/null || die "The firewall bouncer is not registered"
     # Docker's published ports bypass the input hook, so on a Docker host the bouncer must also drop in forward.
