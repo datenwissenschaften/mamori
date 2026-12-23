@@ -14,6 +14,13 @@ Pin: origin packagecloud.io
 Pin-Priority: 600"
 readonly OLD_CROWDSEC='^1\.4\.'
 readonly BOUNCER=crowdsec-firewall-bouncer-nftables
+# CrowdSec's local API defaults to 8080, which home machines often serve already; the bouncer then reads that
+# program's web page ("invalid character '<'") and never starts. Such a machine moves the API to a free port.
+readonly LAPI_PORT=8080
+readonly LAPI_MOVED=127.0.0.1:6464
+readonly LAPI_OVERRIDE=/etc/crowdsec/config.yaml.local
+readonly LAPI_CREDENTIALS=/etc/crowdsec/local_api_credentials.yaml
+readonly BOUNCER_OVERRIDE=/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local
 readonly COLLECTIONS=(crowdsecurity/linux crowdsecurity/sshd)
 readonly WEB_COLLECTIONS=(crowdsecurity/nginx crowdsecurity/base-http-scenarios)
 readonly ACQUISITION=/etc/crowdsec/acquis.d
@@ -211,7 +218,18 @@ main() {
     [[ -e "${REPOSITORY}" ]] || curl --fail --silent --show-error --location "${REPOSITORY_SCRIPT}" | sh >/dev/null
     changed_file "${PIN}" "${PIN_RULE}" || true
     refuse_old_crowdsec
+    local moved=0
+    # Decided once: after the move CrowdSec itself no longer listens on 8080, so the override marks it.
+    if [[ -e "${LAPI_OVERRIDE}" ]] || ss -tlnpH "sport = :${LAPI_PORT}" | grep -v '"crowdsec"' | grep . >/dev/null; then
+        moved=1
+        changed_file "${LAPI_OVERRIDE}" "$(printf 'api:\n  server:\n    listen_uri: %s' "${LAPI_MOVED}")" || true
+        changed_file "${BOUNCER_OVERRIDE}" "api_url: http://${LAPI_MOVED}/" || true
+    fi
     install_packages crowdsec
+    if ((moved == 1)) && ! grep -x "url: http://${LAPI_MOVED}" "${LAPI_CREDENTIALS}" >/dev/null; then
+        sed -i "s#^url: .*#url: http://${LAPI_MOVED}#" "${LAPI_CREDENTIALS}"
+        systemctl restart crowdsec
+    fi
     # The bouncer registers itself with the local API only when CrowdSec is already installed.
     install_packages "${BOUNCER}"
     configure_crowdsec "$@"

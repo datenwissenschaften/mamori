@@ -58,6 +58,7 @@ fail2ban-client() {
     esac
 }
 nft() { [[ "\${FORWARD_HOOK}" == yes ]]; }
+ss() { [[ "\${PORT_8080}" == taken ]] && echo 'LISTEN 0 511 0.0.0.0:8080 0.0.0.0:* users:(("niwa",pid=7,fd=3))'; return 0; }
 `;
 
 function server() {
@@ -70,6 +71,10 @@ function server() {
   mkdirSync(join(root, "etc/apt/sources.list.d"), { recursive: true });
   mkdirSync(join(root, "var/log"), { recursive: true });
   writeFileSync(join(root, "installed"), "");
+  writeFileSync(
+    join(root, "etc/crowdsec/local_api_credentials.yaml"),
+    "url: http://127.0.0.1:8080\nlogin: machine\n",
+  );
   return root;
 }
 
@@ -86,6 +91,7 @@ function harden(
     ufwState,
     sshdValid,
     passwords,
+    port8080,
   },
 ) {
   const calls = join(root, "calls");
@@ -108,6 +114,7 @@ function harden(
         UFW: ufwState,
         SSHD_VALID: sshdValid,
         PASSWORDS: passwords,
+        PORT_8080: port8080,
       },
     },
   );
@@ -128,6 +135,7 @@ const healthy = {
   ufwState: "active",
   sshdValid: "yes",
   passwords: "no",
+  port8080: "free",
 };
 const read = (root, path) => readFileSync(join(root, path), "utf8");
 
@@ -373,3 +381,31 @@ for (const [what, args] of [
     assert.deepEqual(calls, []);
   });
 }
+
+test("another program on port 8080 moves CrowdSec's local API before CrowdSec and its bouncer are installed", () => {
+  const root = server();
+  const { status, stderr } = harden(root, { ...healthy, port8080: "taken" });
+  assert.equal(status, 0, stderr);
+  assert.match(
+    read(root, "etc/crowdsec/config.yaml.local"),
+    /listen_uri: 127\.0\.0\.1:6464/,
+  );
+  assert.match(
+    read(root, "etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml.local"),
+    /^api_url: http:\/\/127\.0\.0\.1:6464\/$/m,
+  );
+  assert.match(
+    read(root, "etc/crowdsec/local_api_credentials.yaml"),
+    /^url: http:\/\/127\.0\.0\.1:6464$/m,
+  );
+});
+
+test("a free port 8080 leaves CrowdSec's local API where it is", () => {
+  const root = server();
+  harden(root, healthy);
+  assert.ok(!existsSync(join(root, "etc/crowdsec/config.yaml.local")));
+  assert.match(
+    read(root, "etc/crowdsec/local_api_credentials.yaml"),
+    /^url: http:\/\/127\.0\.0\.1:8080$/m,
+  );
+});
