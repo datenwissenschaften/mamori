@@ -1,6 +1,6 @@
 ---
 name: mamori
-description: Harden a small fleet of Dokku servers that deploy to, back up and sync secrets with each other, without locking anyone out. Use when installing or changing CrowdSec, fail2ban, firewalls, sshd, Docker-published ports, a secondary nameserver, server monitoring and uptime checks, or how agents reach secrets on such servers.
+description: Harden and clean up Linux machines without locking anyone out, from one Raspberry Pi to a fleet of servers that deploy to, back up and sync secrets with each other. Debian, Ubuntu and Raspberry Pi OS on amd64 or arm64, with or without Docker and Dokku. Use when hardening a server or home machine, or changing SSH, firewalls, CrowdSec, fail2ban, automatic updates and reboots, Docker-published ports, moving services to Dokku, cleaning up a machine, a secondary nameserver, monitoring, or how agents reach secrets.
 license: MIT
 ---
 
@@ -8,28 +8,30 @@ license: MIT
 
 **Guard the Fleet. Never Lock Yourself Out.**
 
-Mamori covers what generic hardening guides miss when a few Dokku servers talk to each other. It assumes the baseline below and adds the lessons that only show up once servers ban their own peers, Docker routes around the firewall, or a distribution ships a different package than the docs expect.
+Mamori hardens any Debian-family machine, a public server, a home server or a Raspberry Pi, with one script and one rule set. Machines differ only in the arguments: the ports open to everyone, the addresses they trust, and when they reboot. On top of the baseline it adds the lessons that only show up once servers ban their own peers, Docker routes around the firewall, or a distribution ships a different package than the docs expect.
 
-1. **Discover.** List every server, which servers ssh into which (deploys, secrets sync, backups), the admin's home network, and what each server publishes (`ss -tlnp`, `docker ps --format '{{.Names}} {{.Ports}}'`). Read addresses at run time from `ssh -G <alias>`. Never write an IP address, host name, or server path into a script or a repository.
+1. **Discover.** List every machine, its distribution and architecture, which machines ssh into which (deploys, secrets sync, backups), the admin's network, and what each machine publishes (`ss -tlnp`, `docker ps --format '{{.Names}} {{.Ports}}'`). Read addresses at run time from `ssh -G <alias>`. Never write an IP address, host name, or server path into a script or a repository.
 2. **Allowlist before you ban.** Add every peer and the admin network to fail2ban `ignoreip` and to a CrowdSec parser whitelist on every server before either can ban. Prove it per peer. See [fleet allowlists](references/fleet-allowlists.md).
 3. **Keep a way back in.** Keep a second session open on every server you change. Change sshd only through a drop-in that sorts first, run `sshd -t`, and test a fresh login before closing anything. See [lockouts](references/lockouts.md).
 4. **Close the side doors.** Make the firewall bouncer filter Docker's forwarded traffic, and publish container ports only on interfaces that should reach them. See [Docker and Dokku](references/docker-and-dokku.md).
-5. **Mind the distribution.** Pin CrowdSec to its own repository on Ubuntu Pro, and write files with redirects on Ubuntu 26.04. See [Ubuntu](references/ubuntu.md).
-6. **Watch every server.** Run the Beszel agent on every server's host, registered in the hub and dialing out to it over a private network, and prove each one reports. Give every server an uptime check from outside itself. See [monitoring](references/monitoring.md).
-7. **Verify and report.** Each script ends with checks that fail when the protection is missing. Report what each check proved, on which server, and anything left unverified.
+5. **Mind the distribution.** Pin CrowdSec to its own repository on Ubuntu Pro, and write files with redirects on Ubuntu 26.04. See [Ubuntu](references/ubuntu.md). Raspberry Pis and home machines get the same rules; see [home machines](references/home-machines.md).
+6. **Update and reboot on time.** Security updates install by themselves and reboot at a time set per machine, staggered so dependent machines never reboot together. See [updates and reboots](references/updates-and-reboots.md).
+7. **Clean up.** Remove what nobody runs, prune only what rebuilds itself, and ask before anything that holds data. Move services that run outside Dokku into it. See [clean-up](references/clean-up.md) and [migrating to Dokku](references/migrating-to-dokku.md).
+8. **Watch every machine.** Run the Beszel agent on every machine's host, registered in the hub and dialing out to it over a private network, and prove each one reports. Give every server an uptime check from outside itself. See [monitoring](references/monitoring.md).
+9. **Verify and report.** Each script ends with checks that fail when the protection is missing. Report what each check proved, on which server, and anything left unverified.
 
 ## Baseline
 
-Generic hardening is covered elsewhere. Mamori only expects it to be in place:
+`harden.sh` applies it on every machine, so one run hardens a fresh install:
 
-- SSH accepts keys only, and root logs in with a key or not at all.
-- UFW denies incoming traffic by default and allows SSH, HTTP, HTTPS, and DNS where served.
-- `unattended-upgrades` installs security updates.
-- CrowdSec itself (collections, scenarios, the hub, the console) follows the official [CrowdSec skill](https://github.com/crowdsecurity/crowdsec-skill).
+- SSH accepts keys only, through a drop-in that sorts first; root logs in with a key or not at all.
+- UFW denies incoming traffic by default, opens SSH and the given ports to everyone, and every port to trusted addresses.
+- CrowdSec with the nftables bouncer and fail2ban, both trusting the fleet and the admin network. CrowdSec itself (collections, scenarios, the hub, the console) follows the official [CrowdSec skill](https://github.com/crowdsecurity/crowdsec-skill).
+- `unattended-upgrades` installs security updates and reboots at the given time.
 
 ## Rules
 
-- Every service runs as a Dokku app: web apps, databases, caches, scheduled jobs, even the nameserver. Only the protection, network and monitoring base layer stays on the host (CrowdSec, fail2ban, the firewall, WireGuard, the Beszel agent, Docker and Dokku themselves), because it must keep working when Docker breaks.
+- Where Dokku runs, every service runs as a Dokku app: web apps, databases, caches, scheduled jobs, even the nameserver. Only the protection, network and monitoring base layer stays on the host (CrowdSec, fail2ban, the firewall, WireGuard, the Beszel agent, Docker and Dokku themselves), because it must keep working when Docker breaks.
 - Secrets live in a vault such as Vaultwarden, never in chat, logs, shell history, or repositories. Move them through pipes. See [secrets](references/secrets.md).
 - A second nameserver needs TSIG transfers, glue at the registrar, and ACME hooks that wait for both servers. See [secondary nameserver](references/secondary-nameserver.md).
 - Scripts are idempotent, start with `set -euo pipefail`, take every required value as an argument, and have no defaults. A re-run that changes nothing restarts nothing.
@@ -43,9 +45,13 @@ Generic hardening is covered elsewhere. Mamori only expects it to be in place:
 - [Secondary nameserver](references/secondary-nameserver.md) for NSD zone transfers, glue, and DNS-01.
 - [Secrets](references/secrets.md) for vault access by agents.
 - [Monitoring](references/monitoring.md) for the Beszel agent, a private hub, and uptime checks from outside.
+- [Updates and reboots](references/updates-and-reboots.md) for automatic reboot times and catching up a machine that fell behind.
+- [Clean-up](references/clean-up.md) for what may be pruned and what needs the owner.
+- [Migrating to Dokku](references/migrating-to-dokku.md) for moving Compose stacks into Dokku apps.
+- [Home machines](references/home-machines.md) for Raspberry Pis and machines behind a home router or often switched off.
 
 ## Scripts
 
-- [harden.sh](scripts/harden.sh) runs on a server as root. It installs CrowdSec with the nftables bouncer and fail2ban, allows the given addresses in both, and verifies the result.
-- [setup.sh](scripts/setup.sh) runs on the admin machine. It resolves the peers from `ssh -G` and runs `harden.sh` on one server.
+- [harden.sh](scripts/harden.sh) runs on a machine as root: `harden.sh <reboot-time> <open-ports|none> <trusted>...`. It applies the baseline, trusts the given addresses in the firewall, CrowdSec and fail2ban, and verifies the result.
+- [setup.sh](scripts/setup.sh) runs on the admin machine: `setup.sh <alias> <reboot-time> <open-ports|none> <admin-network> [<peer-alias>...]`. It refuses to start until a key login works, resolves the peers from `ssh -G`, runs `harden.sh`, and proves a fresh login afterwards.
 - [nameserver/secondary.sh](scripts/nameserver/secondary.sh) runs on the admin machine. It makes one server the TSIG secondary of another's NSD with [primary.sh](scripts/nameserver/primary.sh), [secondary-host.sh](scripts/nameserver/secondary-host.sh), and [zones-to-secondary.awk](scripts/nameserver/zones-to-secondary.awk).

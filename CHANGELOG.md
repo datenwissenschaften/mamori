@@ -4,8 +4,19 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-23
+
+### Changed
+
+- Mamori works on any Debian, Ubuntu or Raspberry Pi OS machine, amd64 or arm64, alone or in a fleet, with or without Docker and Dokku.
+- **Breaking:** `harden.sh <reboot-time> <open-ports|none> <trusted>...` and `setup.sh <alias> <reboot-time> <open-ports|none> <admin-network> [<peer-alias>...]`. Peers are optional, so a single machine needs only the admin network.
+- `harden.sh` applies the baseline it used to assume: keys-only SSH through a drop-in that sorts first (removed again when `sshd -t` refuses it), UFW denying by default with SSH and the given ports open and every port open to trusted addresses, and unattended upgrades that reboot at the given time. It verifies each.
+- The forward-hook check only applies where Docker runs.
+- `setup.sh` refuses to start until a key login works and proves a fresh login at the end.
+
 ### Added
 
+- References for updates and reboots, clean-up, migrating to Dokku, and home machines (Raspberry Pis, machines that are often off).
 - A monitoring reference and step: the Beszel agent on every server's host, registered in a private hub and proven to report, and an uptime check from outside for every server.
 
 ## [1.0.0] - 2026-12-14
@@ -16,5 +27,6 @@ All notable changes to the Mamori skill are documented here. The format follows 
 - Example scripts that harden a server with CrowdSec, its nftables bouncer and fail2ban, and that add a TSIG secondary to NSD, with tests.
 - Claude Code, Codex, and GitHub Copilot plugin manifests and marketplaces.
 
-[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/datenwissenschaften/mamori/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/datenwissenschaften/mamori/releases/tag/v1.0.0

@@ -17,6 +17,9 @@ const SERVER_PATHS = ["/etc/", "/var/log/"];
 const ADMIN_NETWORK = "198.51.100.0/24";
 const PEERS = ["203.0.113.10", "203.0.113.20"];
 const ALLOWED = [ADMIN_NETWORK, ...PEERS];
+const REBOOT_TIME = "04:00";
+const OPEN_PORTS = "80,443";
+const ARGS = [REBOOT_TIME, OPEN_PORTS, ...ALLOWED];
 const WHITELISTED = "parser success, ignored by whitelist (fleet peer)";
 const NOT_WHITELISTED = "parser success";
 const FAKES = `
@@ -25,7 +28,20 @@ curl() { echo "curl $*" >>"\${CALLS}"; }
 sh() { echo sh >>"\${CALLS}"; touch "\${REPOSITORY}"; }
 dpkg-query() { [[ -n "\${CROWDSEC_VERSION}" ]] && printf %s "\${CROWDSEC_VERSION}"; }
 systemctl() {
-    case "$1" in is-active) [[ "\${NGINX}" == active ]] ;; *) echo "systemctl $*" >>"\${CALLS}" ;; esac
+    case "$1 \${3:-}" in
+    "is-active nginx") [[ "\${NGINX}" == active ]] ;;
+    "is-active docker") [[ "\${DOCKER}" == active ]] ;;
+    *) echo "systemctl $*" >>"\${CALLS}" ;;
+    esac
+}
+ufw() {
+    case "$1" in status) echo "Status: \${UFW}"; echo "Default: deny (incoming), allow (outgoing), disabled (routed)" ;; *) echo "ufw $*" >>"\${CALLS}" ;; esac
+}
+sshd() {
+    case "$1" in
+    -t) echo "sshd -t" >>"\${CALLS}"; [[ "\${SSHD_VALID}" == yes ]] ;;
+    -T) printf 'passwordauthentication %s\\nkbdinteractiveauthentication no\\n' "\${PASSWORDS}" ;;
+    esac
 }
 cscli() {
     case "$1 $2" in
@@ -41,7 +57,7 @@ fail2ban-client() {
     get) echo "These IP addresses/networks are ignored:"; printf '|- %s\\n' \${IGNORED} ;;
     esac
 }
-nft() { :; }
+nft() { [[ "\${FORWARD_HOOK}" == yes ]]; }
 `;
 
 function server() {
@@ -57,7 +73,21 @@ function server() {
   return root;
 }
 
-function harden(root, { args, nginx, ignored, explain, version }) {
+function harden(
+  root,
+  {
+    args,
+    nginx,
+    ignored,
+    explain,
+    version,
+    docker,
+    forwardHook,
+    ufwState,
+    sshdValid,
+    passwords,
+  },
+) {
   const calls = join(root, "calls");
   rmSync(calls, { force: true });
   const done = spawnSync(
@@ -73,6 +103,11 @@ function harden(root, { args, nginx, ignored, explain, version }) {
         IGNORED: ignored.join(" "),
         EXPLAIN: explain,
         CROWDSEC_VERSION: version,
+        DOCKER: docker,
+        FORWARD_HOOK: forwardHook,
+        UFW: ufwState,
+        SSHD_VALID: sshdValid,
+        PASSWORDS: passwords,
       },
     },
   );
@@ -83,18 +118,23 @@ function harden(root, { args, nginx, ignored, explain, version }) {
 }
 
 const healthy = {
-  args: ALLOWED,
+  args: ARGS,
   nginx: "inactive",
   ignored: ALLOWED,
   explain: WHITELISTED,
   version: "",
+  docker: "inactive",
+  forwardHook: "no",
+  ufwState: "active",
+  sshdValid: "yes",
+  passwords: "no",
 };
 const read = (root, path) => readFileSync(join(root, path), "utf8");
 
 test("a new server gets CrowdSec with the bouncer and allows every peer in both tools", () => {
   const root = server();
-  const { status, calls } = harden(root, healthy);
-  assert.equal(status, 0);
+  const { status, stderr, calls } = harden(root, healthy);
+  assert.equal(status, 0, stderr);
   assert.ok(calls.includes("sh"));
   assert.ok(
     calls.includes(
@@ -106,10 +146,8 @@ test("a new server gets CrowdSec with the bouncer and allows every peer in both 
       "cscli collections install crowdsecurity/linux crowdsecurity/sshd",
     ),
   );
-  assert.deepEqual(calls.slice(-2), [
-    "systemctl restart crowdsec",
-    "fail2ban-client reload",
-  ]);
+  assert.ok(calls.includes("systemctl restart crowdsec"));
+  assert.ok(calls.includes("fail2ban-client reload"));
   const whitelist = read(
     root,
     "etc/crowdsec/parsers/s02-enrich/mamori-allowlist.yaml",
@@ -144,9 +182,15 @@ test("an old CrowdSec 1.4 stops the run before anything is installed over it", (
 test("a second run changes nothing", () => {
   const root = server();
   harden(root, { ...healthy, nginx: "active" });
-  const { status, calls } = harden(root, { ...healthy, nginx: "active" });
-  assert.equal(status, 0);
-  assert.ok(calls.every((call) => call.startsWith("apt-get install")));
+  const { status, stderr, calls } = harden(root, {
+    ...healthy,
+    nginx: "active",
+  });
+  assert.equal(status, 0, stderr);
+  assert.ok(
+    calls.every((call) => call.startsWith("apt-get install")),
+    calls.join("\n"),
+  );
 });
 
 test("a server with nginx also watches its access logs", () => {
@@ -192,9 +236,115 @@ for (const [tool, broken] of [
 test("a host name is rejected before anything changes", () => {
   const { status, stderr, calls } = harden(server(), {
     ...healthy,
-    args: ["jump.example.com"],
+    args: [REBOOT_TIME, OPEN_PORTS, "jump.example.com"],
   });
   assert.equal(status, 1);
   assert.match(stderr, /without host bits/);
   assert.deepEqual(calls, []);
 });
+
+test("passwords are switched off in a drop-in that sorts first, and sshd checks it before the reload", () => {
+  const root = server();
+  const { status, stderr, calls } = harden(root, healthy);
+  assert.equal(status, 0, stderr);
+  const dropIn = read(root, "etc/ssh/sshd_config.d/00-mamori.conf");
+  assert.match(dropIn, /^PasswordAuthentication no$/m);
+  assert.match(dropIn, /^KbdInteractiveAuthentication no$/m);
+  assert.match(dropIn, /^PermitRootLogin prohibit-password$/m);
+  assert.ok(
+    calls.indexOf("sshd -t") < calls.indexOf("systemctl reload ssh"),
+    calls.join("\n"),
+  );
+});
+
+test("an sshd config that does not check out is removed again and nothing is reloaded", () => {
+  const root = server();
+  const { status, stderr, calls } = harden(root, {
+    ...healthy,
+    sshdValid: "no",
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, /sshd refused/);
+  assert.ok(!existsSync(join(root, "etc/ssh/sshd_config.d/00-mamori.conf")));
+  assert.ok(!calls.includes("systemctl reload ssh"));
+});
+
+test("sshd still accepting passwords fails the run", () => {
+  const { status, stderr } = harden(server(), { ...healthy, passwords: "yes" });
+  assert.equal(status, 1);
+  assert.match(stderr, /still accepts passwords/);
+});
+
+test("the firewall denies by default, opens SSH and the given ports to everyone and every port to trusted addresses", () => {
+  const { status, stderr, calls } = harden(server(), healthy);
+  assert.equal(status, 0, stderr);
+  for (const rule of [
+    "ufw default deny incoming",
+    "ufw default allow outgoing",
+    "ufw allow 22/tcp",
+    "ufw allow 80",
+    "ufw allow 443",
+    ...ALLOWED.map((entry) => `ufw allow from ${entry}`),
+    "ufw --force enable",
+  ])
+    assert.ok(calls.includes(rule), rule);
+});
+
+test("none opens only SSH to everyone", () => {
+  const { status, stderr, calls } = harden(server(), {
+    ...healthy,
+    args: [REBOOT_TIME, "none", ...ALLOWED],
+  });
+  assert.equal(status, 0, stderr);
+  const open = calls.filter((call) => /^ufw allow \d/.test(call));
+  assert.deepEqual(open, ["ufw allow 22/tcp"]);
+});
+
+test("an inactive firewall fails the run", () => {
+  const { status, stderr } = harden(server(), {
+    ...healthy,
+    ufwState: "inactive",
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, /firewall is not active/);
+});
+
+test("security updates install by themselves and reboot the machine at the given time", () => {
+  const root = server();
+  harden(root, healthy);
+  const reboot = read(root, "etc/apt/apt.conf.d/52mamori-reboot");
+  assert.match(reboot, /Unattended-Upgrade::Automatic-Reboot "true";/);
+  assert.match(reboot, /Unattended-Upgrade::Automatic-Reboot-Time "04:00";/);
+  const periodic = read(root, "etc/apt/apt.conf.d/20auto-upgrades");
+  assert.match(periodic, /APT::Periodic::Unattended-Upgrade "1";/);
+});
+
+test("a machine without Docker needs no forward hook", () => {
+  const { status, stderr } = harden(server(), {
+    ...healthy,
+    forwardHook: "no",
+  });
+  assert.equal(status, 0, stderr);
+});
+
+test("a Docker host whose bouncer does not filter forwarded traffic fails the run", () => {
+  const { status, stderr } = harden(server(), {
+    ...healthy,
+    docker: "active",
+    forwardHook: "no",
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, /forwarded traffic/);
+});
+
+for (const [what, args] of [
+  ["a reboot time that is no time of day", ["4am", OPEN_PORTS, ...ALLOWED]],
+  ["ports that are no port numbers", [REBOOT_TIME, "80,https", ...ALLOWED]],
+  ["no trusted address", [REBOOT_TIME, OPEN_PORTS]],
+]) {
+  test(`${what} is rejected before anything changes`, () => {
+    const { status, stderr, calls } = harden(server(), { ...healthy, args });
+    assert.equal(status, 1);
+    assert.deepEqual(calls, []);
+  });
+}

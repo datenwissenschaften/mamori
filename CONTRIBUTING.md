@@ -11,7 +11,7 @@ Issues and pull requests are welcome.
 
 ## Changing the skill
 
-Add only what generic hardening skills miss, and keep generic advice to one checklist line. Integrate a new lesson into its existing reference and link every new reference or script from [SKILL.md](skills/mamori/SKILL.md).
+Mamori must work on its own on any Debian-family machine: the scripts apply the baseline, and the skill keeps generic advice to one checklist line each. Integrate a new lesson into its existing reference and link every new reference or script from [SKILL.md](skills/mamori/SKILL.md).
 
 Scripts stay small and idempotent, start with `set -euo pipefail`, and take every required value as an argument without defaults. Never commit addresses, host names, server paths, emails, or account IDs. Use the documentation ranges `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` and `example.com` in tests and docs.
 

@@ -1,7 +1,7 @@
 {
   "name": "mamori",
-  "version": "1.0.0",
-  "description": "Hardening guidance for a small fleet of Dokku servers.",
+  "version": "2.0.0",
+  "description": "Hardening and clean-up for Linux servers, home machines and Raspberry Pis, alone or as a fleet, with or without Dokku.",
   "license": "MIT",
   "author": {
     "name": "Dr. Franke Datenwissenschaften OÜ"
