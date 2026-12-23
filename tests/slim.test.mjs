@@ -45,6 +45,8 @@ owner() {
     ssh.service) echo openssh-server ;;
     docker.service) echo docker-ce ;;
     bluetooth.service) echo bluez ;;
+    plymouth-start.service) echo plymouth ;;
+    accounts-daemon.service) echo accountsservice ;;
     *) basename "$1" .service ;;
     esac
 }
@@ -168,4 +170,18 @@ test("Bluetooth that still runs stops the removal, because something may drive d
     calls.every((call) => call.startsWith("apt-get -s")),
     calls.join("\n"),
   );
+});
+
+test("the desktop's helpers go even while they run: a boot splash, the account service, the graphical package manager", () => {
+  const { status, stderr } = slim(["apply"], {
+    ...machine,
+    removed: [...machine.removed, "plymouth", "accountsservice", "packagekit"],
+    active: [
+      ...machine.active,
+      "plymouth-start",
+      "accounts-daemon",
+      "packagekit",
+    ],
+  });
+  assert.equal(status, 0, stderr);
 });

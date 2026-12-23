@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # A server never needs these, even while their services run (a display manager, a VNC server).
-readonly DESKTOP='^(task-.*desktop.*|raspberrypi-ui-mods|rpd-.*|rp-prefapps|piwiz|lxde.*|lxpanel.*|lxsession.*|lxterminal|lxappearance.*|lxinput|lxplug-.*|lxtask|pcmanfm.*|labwc|wayfire|wf-panel-pi|xfce4.*|gnome-.*|kde-.*|plasma-.*|xserver-xorg.*|xwayland|xinit|lightdm.*|gdm3|sddm|wayvnc|realvnc-.*|chromium.*|firefox.*|epiphany-browser|libreoffice.*|thonny|geany.*|vlc.*|xarchiver|mousepad|galculator|rpi-imager)$'
+readonly DESKTOP='^(task-.*desktop.*|raspberrypi-ui-mods|rpd-.*|rp-prefapps|piwiz|lxde.*|lxpanel.*|lxsession.*|lxterminal|lxappearance.*|lxinput|lxplug-.*|lxtask|pcmanfm.*|labwc|wayfire|wf-panel-pi|xfce4.*|gnome-.*|kde-.*|plasma-.*|xserver-xorg.*|xwayland|xinit|lightdm.*|gdm3|sddm|wayvnc|realvnc-.*|chromium.*|firefox.*|epiphany-browser|libreoffice.*|thonny|geany.*|vlc.*|xarchiver|mousepad|galculator|rpi-imager|accountsservice|packagekit.*|plymouth.*)$'
 # Devices a machine may still use: these go only while their service does not run (a home controller may drive
 # Bluetooth devices through D-Bus without anything being paired).
 readonly DEVICES='^(cups.*|system-config-printer.*|bluez.*|pi-bluetooth|modemmanager)$'
