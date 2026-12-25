@@ -4,6 +4,13 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-25
+
+### Fixed
+
+- Raspberry Pi OS 32-bit (`armhf`, `ID=raspbian`): unattended upgrades get the Raspbian and Raspberry Pi Foundation origins. Before, automatic updates never installed anything there.
+- A machine without `/var/log/auth.log` gets fail2ban's sshd jail on the journal (`backend = systemd`, with `python3-systemd`), and a fail2ban that could not start is restarted instead of reloaded. Before, fail2ban did not start and the run failed.
+
 ## [2.1.0] - 2026-12-23
 
 ### Added
@@ -43,7 +50,8 @@ All notable changes to the Mamori skill are documented here. The format follows 
 - Example scripts that harden a server with CrowdSec, its nftables bouncer and fail2ban, and that add a TSIG secondary to NSD, with tests.
 - Claude Code, Codex, and GitHub Copilot plugin manifests and marketplaces.
 
-[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/datenwissenschaften/mamori/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/datenwissenschaften/mamori/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/datenwissenschaften/mamori/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/datenwissenschaften/mamori/compare/v1.0.0...v2.0.0

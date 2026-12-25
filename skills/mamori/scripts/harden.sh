@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs on one machine as root (Debian, Ubuntu or Raspberry Pi OS; amd64 or arm64): keys-only SSH, a firewall,
+# Runs on one machine as root (Debian, Ubuntu or Raspberry Pi OS; amd64, arm64 or armhf): keys-only SSH, a firewall,
 # CrowdSec with its nftables bouncer and fail2ban, and security updates that reboot at a set time.
 # Trusted addresses (the fleet and the admin network) are never banned and reach every port.
 # Usage: harden.sh <reboot-time HH:MM> <open-ports, e.g. 80,443,53, or none> <trusted address-or-network>...
@@ -14,6 +14,7 @@ Pin: origin packagecloud.io
 Pin-Priority: 600"
 readonly OLD_CROWDSEC='^1\.4\.'
 readonly BOUNCER=crowdsec-firewall-bouncer-nftables
+readonly OS_RELEASE=/etc/os-release
 # CrowdSec's local API defaults to 8080, which home machines often serve already; the bouncer then reads that
 # program's web page ("invalid character '<'") and never starts. Such a machine moves the API to a free port.
 readonly LAPI_PORT=8080
@@ -46,6 +47,16 @@ readonly PERIODIC=/etc/apt/apt.conf.d/20auto-upgrades
 readonly PERIODIC_RULES='APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";'
 readonly REBOOT=/etc/apt/apt.conf.d/52mamori-reboot
+# Debian's unattended-upgrades only knows Debian's origins, so on Raspberry Pi OS 32-bit nothing would install.
+readonly RASPBIAN_ORIGINS=/etc/apt/apt.conf.d/51mamori-raspbian-origins
+readonly RASPBIAN_ORIGINS_RULES='Unattended-Upgrade::Origins-Pattern {
+        "origin=Raspbian,codename=${distro_codename},label=Raspbian";
+        "origin=Raspberry Pi Foundation,codename=${distro_codename},label=Raspberry Pi Foundation";
+};'
+# Without rsyslog fail2ban's sshd jail finds no log and fail2ban does not start.
+readonly SSHD_JOURNAL_JAIL=/etc/fail2ban/jail.d/mamori-sshd-journal.local
+readonly SSHD_JOURNAL_JAIL_RULES="[sshd]
+backend = systemd"
 readonly KERNEL=/etc/sysctl.d/90-mamori.conf
 # Safe on every machine: forwarding and reverse-path filtering stay as Docker and WireGuard need them.
 readonly KERNEL_RULES="kernel.kptr_restrict = 2
@@ -76,6 +87,10 @@ labels:
 die() {
     echo "$*" >&2
     exit 1
+}
+
+raspbian() {
+    grep -qxE 'ID="?raspbian"?' "${OS_RELEASE}"
 }
 
 install_packages() {
@@ -149,6 +164,9 @@ ignored_elsewhere() {
 
 configure_fail2ban() {
     local reload=0 entry entries=()
+    if [[ ! -e "${AUTH_LOG}" ]]; then
+        changed_file "${SSHD_JOURNAL_JAIL}" "${SSHD_JOURNAL_JAIL_RULES}" && reload=1
+    fi
     if [[ -e "${OLD_IGNORE}" ]]; then
         rm -f "${OLD_IGNORE}"
         reload=1
@@ -157,7 +175,15 @@ configure_fail2ban() {
         if [[ -n "${entry}" && " ${entries[*]} " != *" ${entry} "* ]]; then entries+=("${entry}"); fi
     done
     changed_file "${IGNORE}" "$(printf '[DEFAULT]\nignoreip = %s' "${entries[*]}")" && reload=1
-    ((reload == 0)) || fail2ban-client reload >/dev/null
+    ((reload == 1)) || return 0
+    if systemctl is-active --quiet fail2ban; then
+        fail2ban-client reload >/dev/null
+        return 0
+    fi
+    # It could not start before (no log for the sshd jail), so there is nothing to reload.
+    systemctl restart fail2ban
+    for _ in {1..30}; do fail2ban-client ping >/dev/null 2>&1 && return 0; sleep 1; done
+    die "fail2ban did not start"
 }
 
 configure_sshd() {
@@ -202,6 +228,7 @@ configure_updates() {
     changed_file "${PERIODIC}" "${PERIODIC_RULES}" || true
     changed_file "${REBOOT}" "Unattended-Upgrade::Automatic-Reboot \"true\";
 Unattended-Upgrade::Automatic-Reboot-Time \"$1\";" || true
+    if raspbian; then changed_file "${RASPBIAN_ORIGINS}" "${RASPBIAN_ORIGINS_RULES}" || true; fi
 }
 
 failed_login() {
@@ -239,7 +266,7 @@ main() {
     python3 -I -c 'import ipaddress, sys; [ipaddress.ip_network(entry) for entry in sys.argv[1:]]' "$@" ||
         die "pass IP addresses or networks without host bits"
     export DEBIAN_FRONTEND=noninteractive
-    install_packages fail2ban ufw unattended-upgrades
+    install_packages fail2ban python3-systemd ufw unattended-upgrades
     configure_sshd
     configure_firewall "${ports}" "$@"
     configure_kernel

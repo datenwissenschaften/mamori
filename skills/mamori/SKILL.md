@@ -1,6 +1,6 @@
 ---
 name: mamori
-description: Harden and clean up Linux machines without locking anyone out, from one Raspberry Pi to a fleet of servers that deploy to, back up and sync secrets with each other. Debian, Ubuntu and Raspberry Pi OS on amd64 or arm64, with or without Docker and Dokku. Use when hardening a server or home machine, or changing SSH, firewalls, CrowdSec, fail2ban, automatic updates and reboots, Docker-published ports, moving services to Dokku, cleaning up a machine, a secondary nameserver, monitoring, or how agents reach secrets.
+description: Harden and clean up Linux machines without locking anyone out, from one Raspberry Pi to a fleet of servers that deploy to, back up and sync secrets with each other. Debian, Ubuntu and Raspberry Pi OS on amd64, arm64 or armhf, with or without Docker and Dokku. Use when hardening a server or home machine, or changing SSH, firewalls, CrowdSec, fail2ban, automatic updates and reboots, Docker-published ports, moving services to Dokku, cleaning up a machine, a secondary nameserver, monitoring, or how agents reach secrets.
 license: MIT
 ---
 
