@@ -4,7 +4,7 @@
 
 **Guard the Fleet. Never Lock Yourself Out.**
 
-Mamori gives AI agents one way to harden and clean up any Debian, Ubuntu or Raspberry Pi OS machine, on amd64 or arm64: a public server, a home server, a Raspberry Pi, or a fleet that deploys to, backs up and syncs secrets with each other, with or without Docker and Dokku. One script applies the baseline everywhere; machines differ only in which ports are open, which addresses they trust, and when they reboot. On top it adds the lessons generic guides miss: allow the fleet before anything can ban it, close the doors Docker opens around the firewall, and keep a way back in.
+Mamori gives AI agents one way to harden and clean up any Debian, Ubuntu or Raspberry Pi OS machine, on amd64, arm64 or armhf: a public server, a home server, a Raspberry Pi, or a fleet that deploys to, backs up and syncs secrets with each other, with or without Docker and Dokku. One script applies the baseline everywhere; machines differ only in which ports are open, which addresses they trust, and when they reboot. On top it adds the lessons generic guides miss: allow the fleet before anything can ban it, close the doors Docker opens around the firewall, and keep a way back in.
 
 CrowdSec itself is covered by the official [CrowdSec skill](https://github.com/crowdsecurity/crowdsec-skill).
 

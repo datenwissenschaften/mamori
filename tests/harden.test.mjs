@@ -31,6 +31,7 @@ systemctl() {
     case "$1 \${3:-}" in
     "is-active nginx") [[ "\${NGINX}" == active ]] ;;
     "is-active docker") [[ "\${DOCKER}" == active ]] ;;
+    "is-active fail2ban") [[ "\${FAIL2BAN}" != inactive ]] ;;
     *) echo "systemctl $*" >>"\${CALLS}" ;;
     esac
 }
@@ -54,6 +55,7 @@ cscli() {
 fail2ban-client() {
     case "$1" in
     reload) echo "fail2ban-client reload" >>"\${CALLS}" ;;
+    ping) [[ "\${FAIL2BAN}" != inactive || -n "\$(grep -x "systemctl restart fail2ban" "\${CALLS}")" ]] ;;
     get) echo "These IP addresses/networks are ignored:"; printf '|- %s\\n' \${IGNORED} ;;
     esac
 }
@@ -67,7 +69,7 @@ sysctl() {
 ss() { [[ "\${PORT_8080}" == taken ]] && echo 'LISTEN 0 511 0.0.0.0:8080 0.0.0.0:* users:(("niwa",pid=7,fd=3))'; return 0; }
 `;
 
-function server() {
+function server(os = "debian") {
   const root = mkdtempSync(join(tmpdir(), "mamori-"));
   let script = readFileSync(HARDEN, "utf8");
   for (const path of SERVER_PATHS)
@@ -77,6 +79,12 @@ function server() {
   mkdirSync(join(root, "etc/apt/sources.list.d"), { recursive: true });
   mkdirSync(join(root, "var/log"), { recursive: true });
   writeFileSync(join(root, "installed"), "");
+  writeFileSync(
+    join(root, "etc/os-release"),
+    `NAME="Example"
+ID=${os}
+`,
+  );
   writeFileSync(
     join(root, "etc/crowdsec/local_api_credentials.yaml"),
     "url: http://127.0.0.1:8080\nlogin: machine\n",
@@ -99,6 +107,7 @@ function harden(
     passwords,
     port8080,
     sysctlApplied,
+    fail2ban,
   },
 ) {
   const calls = join(root, "calls");
@@ -123,6 +132,7 @@ function harden(
         PASSWORDS: passwords,
         PORT_8080: port8080,
         SYSCTL_APPLIED: sysctlApplied,
+        FAIL2BAN: fail2ban,
         SYSCTL_FILE: join(root, "etc/sysctl.d/90-mamori.conf"),
       },
     },
@@ -146,6 +156,7 @@ const healthy = {
   passwords: "no",
   port8080: "free",
   sysctlApplied: "yes",
+  fail2ban: "active",
 };
 const read = (root, path) => readFileSync(join(root, path), "utf8");
 
@@ -448,4 +459,59 @@ test("kernel settings the kernel did not take fail the run", () => {
   });
   assert.equal(status, 1);
   assert.match(stderr, /kernel/);
+});
+
+test("Raspberry Pi OS 32-bit installs updates from Raspbian and the Raspberry Pi Foundation", () => {
+  const root = server("raspbian");
+  harden(root, healthy);
+  const origins = read(root, "etc/apt/apt.conf.d/51mamori-raspbian-origins");
+  assert.match(
+    origins,
+    /"origin=Raspbian,codename=\$\{distro_codename\},label=Raspbian";/,
+  );
+  assert.match(
+    origins,
+    /"origin=Raspberry Pi Foundation,codename=\$\{distro_codename\},label=Raspberry Pi Foundation";/,
+  );
+  const debian = server();
+  harden(debian, healthy);
+  assert.ok(
+    !existsSync(join(debian, "etc/apt/apt.conf.d/51mamori-raspbian-origins")),
+  );
+});
+
+test("a second run on Raspberry Pi OS changes nothing", () => {
+  const root = server("raspbian");
+  harden(root, healthy);
+  const { status, stderr, calls } = harden(root, healthy);
+  assert.equal(status, 0, stderr);
+  assert.ok(
+    calls.every((call) => call.startsWith("apt-get install")),
+    calls.join("\n"),
+  );
+});
+
+test("without auth.log fail2ban reads sshd from the journal", () => {
+  const root = server();
+  harden(root, healthy);
+  assert.equal(
+    read(root, "etc/fail2ban/jail.d/mamori-sshd-journal.local"),
+    "[sshd]\nbackend = systemd\n",
+  );
+  const other = server();
+  writeFileSync(join(other, "var/log/auth.log"), "");
+  harden(other, healthy);
+  assert.ok(
+    !existsSync(join(other, "etc/fail2ban/jail.d/mamori-sshd-journal.local")),
+  );
+});
+
+test("a fail2ban that could not start is restarted instead of reloaded", () => {
+  const { status, stderr, calls } = harden(server(), {
+    ...healthy,
+    fail2ban: "inactive",
+  });
+  assert.equal(status, 0, stderr);
+  assert.ok(calls.includes("systemctl restart fail2ban"), calls.join("\n"));
+  assert.ok(!calls.includes("fail2ban-client reload"));
 });
