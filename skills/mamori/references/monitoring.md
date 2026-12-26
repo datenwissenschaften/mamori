@@ -22,6 +22,16 @@ The [Beszel](https://beszel.dev) agent reports CPU, memory, disks, network and c
 - In the hub: the system is up with fresh data. Fix or remove systems that stay down because a server moved, was renamed or is retired, so a real outage stands out.
 - A server that is off most of the time keeps its system in the hub. Install its agent the next time it runs.
 
+## Report the baseline
+
+`harden.sh` installs `status.sh` with `mamori-status.timer`, 5 minutes after boot and every 6 hours. Each run writes `/var/lib/mamori/status.json`: the OS, kernel and last boot, pending and security updates, a pending reboot, whether unattended upgrades, UFW (with its rule count), fail2ban (with its bans), CrowdSec and its bouncer run, whether sshd refuses passwords, and the reboot time. It only reads, so a missing tool shows as inactive instead of failing the run.
+
+- Nothing leaves the machine until `/etc/mamori/report.env` exists. It belongs to root with mode 600 and sets `MAMORI_REPORT_URL` and `MAMORI_REPORT_TOKEN`; any other owner or mode stops the push.
+- Set it up with `setup.sh`, the token on stdin: `<vault command> | MAMORI_REPORT_URL=https://evidence.example.com/api/evidence setup.sh <alias> ...`. The token never reaches an argument list, on the admin machine or on the server, where curl takes the header from a file descriptor.
+- The report goes as `POST {"category", "date", "counts", "summary"}` with `Authorization: Bearer <token>`: every number and flag as a count, the whole report as a JSON block in the Markdown summary. An API that keeps one row per category and day would keep only one machine, so the category is `mamori-status-<host>`, or `mamori-status-<name>` when `report.env` sets `MAMORI_REPORT_NAME`. `setup.sh` writes the ssh alias there, since a provider's host names are long and the API cuts categories at 32 characters.
+- Plain `http` only to a private address such as a WireGuard network, which encrypts it. Anything else, a host name too, needs `https`.
+- Prove it: `systemctl start mamori-status.service` succeeds, `/var/lib/mamori/status.json` is fresh, and the API lists the machine's category.
+
 ## Check every server from outside
 
 - Give every server an uptime check that runs somewhere else. A watcher cannot report its own outage, so the server that runs the uptime checker needs a check from another one.

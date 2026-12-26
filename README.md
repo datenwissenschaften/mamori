@@ -8,7 +8,7 @@ Mamori gives AI agents one way to harden and clean up any Debian, Ubuntu or Rasp
 
 CrowdSec itself is covered by the official [CrowdSec skill](https://github.com/crowdsecurity/crowdsec-skill).
 
-**9 steps · 12 references · 7 scripts**
+**9 steps · 12 references · 8 scripts**
 
 [Install](#installation) · [Read the skill](skills/mamori/SKILL.md) · [Example scripts](skills/mamori/scripts)
 
@@ -27,6 +27,7 @@ CrowdSec itself is covered by the official [CrowdSec skill](https://github.com/c
 - **Secrets in a vault.** Agents get a short-lived vault session, and secrets move through pipes.
 - **Dokku runs every service where Dokku runs.** Only the protection, network and monitoring base layer stays on the host, including a home network's DNS.
 - **Every server is watched.** The Beszel agent runs on the host and dials a private hub, and every server has an uptime check from outside, a push heartbeat when it sits behind a router.
+- **Every server reports its baseline.** Every 6 hours `status.sh` writes updates, pending reboots, firewall, CrowdSec, fail2ban and sshd to a JSON file, and posts it to an evidence API only when its owner configures one.
 
 ## Try it
 

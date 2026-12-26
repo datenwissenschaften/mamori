@@ -13,7 +13,8 @@ import { join } from "node:path";
 import test from "node:test";
 
 const HARDEN = new URL("../skills/mamori/scripts/harden.sh", import.meta.url);
-const SERVER_PATHS = ["/etc/", "/var/log/"];
+const STATUS = new URL("../skills/mamori/scripts/status.sh", import.meta.url);
+const SERVER_PATHS = ["/etc/", "/var/log/", "/usr/local/"];
 const ADMIN_NETWORK = "198.51.100.0/24";
 const PEERS = ["203.0.113.10", "203.0.113.20"];
 const ALLOWED = [ADMIN_NETWORK, ...PEERS];
@@ -75,6 +76,7 @@ function server(os = "debian") {
   for (const path of SERVER_PATHS)
     script = script.replaceAll(path, `${root}${path}`);
   writeFileSync(join(root, "harden.sh"), script);
+  writeFileSync(join(root, "status.sh"), readFileSync(STATUS, "utf8"));
   mkdirSync(join(root, "etc/crowdsec/acquis.d"), { recursive: true });
   mkdirSync(join(root, "etc/apt/sources.list.d"), { recursive: true });
   mkdirSync(join(root, "var/log"), { recursive: true });
@@ -514,4 +516,28 @@ test("a fail2ban that could not start is restarted instead of reloaded", () => {
   assert.equal(status, 0, stderr);
   assert.ok(calls.includes("systemctl restart fail2ban"), calls.join("\n"));
   assert.ok(!calls.includes("fail2ban-client reload"));
+});
+
+test("the status report is installed with a timer 5 minutes after boot and every 6 hours", () => {
+  const root = server();
+  const { status, stderr, calls } = harden(root, healthy);
+  assert.equal(status, 0, stderr);
+  assert.equal(
+    read(root, "usr/local/lib/mamori/status.sh"),
+    readFileSync(STATUS, "utf8"),
+  );
+  const service = read(root, "etc/systemd/system/mamori-status.service");
+  assert.match(service, /^Type=oneshot$/m);
+  assert.ok(
+    service.includes(`ExecStart=${root}/usr/local/lib/mamori/status.sh`),
+  );
+  const timer = read(root, "etc/systemd/system/mamori-status.timer");
+  assert.match(timer, /^OnBootSec=5min$/m);
+  assert.match(timer, /^OnUnitActiveSec=6h$/m);
+  assert.match(timer, /^WantedBy=timers\.target$/m);
+  assert.ok(
+    calls.indexOf("systemctl daemon-reload") <
+      calls.indexOf("systemctl enable --now mamori-status.timer"),
+    calls.join("\n"),
+  );
 });

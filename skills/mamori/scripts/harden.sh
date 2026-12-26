@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on one machine as root (Debian, Ubuntu or Raspberry Pi OS; amd64, arm64 or armhf): keys-only SSH, a firewall,
-# CrowdSec with its nftables bouncer and fail2ban, and security updates that reboot at a set time.
+# CrowdSec with its nftables bouncer and fail2ban, security updates that reboot at a set time, and a status report.
 # Trusted addresses (the fleet and the admin network) are never banned and reach every port.
 # Usage: harden.sh <reboot-time HH:MM> <open-ports, e.g. 80,443,53, or none> <trusted address-or-network>...
 set -euo pipefail
@@ -78,6 +78,31 @@ net.ipv6.conf.all.accept_source_route = 0
 net.ipv4.conf.all.log_martians = 1
 net.ipv4.icmp_echo_ignore_broadcasts = 1
 net.ipv4.tcp_syncookies = 1"
+readonly STATUS_SCRIPT=/usr/local/lib/mamori/status.sh
+readonly STATUS_SERVICE=/etc/systemd/system/mamori-status.service
+readonly STATUS_SERVICE_UNIT="[Unit]
+Description=Mamori status report
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=${STATUS_SCRIPT}
+Nice=10
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes"
+readonly STATUS_TIMER=/etc/systemd/system/mamori-status.timer
+readonly STATUS_TIMER_UNIT="[Unit]
+Description=Mamori status report 5 minutes after boot and every 6 hours
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=6h
+
+[Install]
+WantedBy=timers.target"
 readonly SSH_JOURNAL_ACQUISITION="source: journalctl
 journalctl_filter:
   - _SYSTEMD_UNIT=ssh.service
@@ -231,6 +256,23 @@ Unattended-Upgrade::Automatic-Reboot-Time \"$1\";" || true
     if raspbian; then changed_file "${RASPBIAN_ORIGINS}" "${RASPBIAN_ORIGINS_RULES}" || true; fi
 }
 
+# status.sh comes next to harden.sh; the timer only reads the machine, and posts only once report.env exists.
+configure_status() {
+    local reload=0 source
+    source="$(dirname "${BASH_SOURCE[0]}")/status.sh"
+    [[ -f "${source}" ]] || die "status.sh must sit next to harden.sh"
+    if ! cmp -s "${source}" "${STATUS_SCRIPT}"; then
+        mkdir -p "$(dirname "${STATUS_SCRIPT}")"
+        cp "${source}" "${STATUS_SCRIPT}"
+        chmod 0755 "${STATUS_SCRIPT}"
+    fi
+    changed_file "${STATUS_SERVICE}" "${STATUS_SERVICE_UNIT}" && reload=1
+    changed_file "${STATUS_TIMER}" "${STATUS_TIMER_UNIT}" && reload=1
+    ((reload == 1)) || return 0
+    systemctl daemon-reload
+    systemctl enable --now mamori-status.timer >/dev/null
+}
+
 failed_login() {
     echo "Dec 14 10:00:00 server sshd[1]: Failed password for invalid user probe from $1 port 22 ssh2"
 }
@@ -290,6 +332,7 @@ main() {
     install_packages "${BOUNCER}"
     configure_crowdsec "$@"
     configure_fail2ban "$@"
+    configure_status
     verify "$@"
     echo "Hardened: keys-only SSH, a firewall open on SSH and ${ports}, reboots at ${reboot_time}; CrowdSec and fail2ban trust $# addresses and networks."
 }

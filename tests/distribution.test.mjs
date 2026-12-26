@@ -60,3 +60,10 @@ test("SKILL.md links every reference and script", () => {
     }
   }
 });
+
+test("the status report carries the package version", () => {
+  assert.match(
+    read("skills/mamori/scripts/status.sh"),
+    new RegExp(`^readonly VERSION=${pkg.version.replaceAll(".", "\\.")}$`, "m"),
+  );
+});
