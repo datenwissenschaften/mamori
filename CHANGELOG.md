@@ -4,6 +4,14 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-26
+
+### Added
+
+- `status.sh` writes a status report of the baseline to `/var/lib/mamori/status.json`: OS, kernel, last boot, pending and security updates, a pending reboot, unattended upgrades, UFW and its rule count, fail2ban and its bans, CrowdSec and its bouncer, sshd refusing passwords, and the reboot time. `harden.sh` installs it with `mamori-status.timer`, 5 minutes after boot and every 6 hours.
+- When `/etc/mamori/report.env` (root, mode 600) sets `MAMORI_REPORT_URL` and `MAMORI_REPORT_TOKEN`, the report is posted as evidence (`category`, `date`, `counts`, Markdown `summary` holding the whole report) under the category `mamori-status-<host>` (or `MAMORI_REPORT_NAME`), with a bearer token that never reaches an argument list. Plain `http` only to a private address; anything else needs `https`.
+- `setup.sh` copies `status.sh`, runs the report once, and with `MAMORI_REPORT_URL` set reads the token from stdin and writes `report.env` with the ssh alias as the report name.
+
 ## [2.1.1] - 2026-12-25
 
 ### Fixed
@@ -50,7 +58,8 @@ All notable changes to the Mamori skill are documented here. The format follows 
 - Example scripts that harden a server with CrowdSec, its nftables bouncer and fail2ban, and that add a TSIG secondary to NSD, with tests.
 - Claude Code, Codex, and GitHub Copilot plugin manifests and marketplaces.
 
-[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/datenwissenschaften/mamori/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/datenwissenschaften/mamori/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/datenwissenschaften/mamori/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/datenwissenschaften/mamori/compare/v2.0.0...v2.0.1
