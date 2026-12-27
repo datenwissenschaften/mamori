@@ -4,6 +4,25 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-27
+
+### Added
+
+- On OpenSSH 9.8 and later `harden.sh` exempts the trusted addresses from sshd's own penalties (`PerSourcePenaltyExemptList`) in its own drop-in, `00-mamori-penalty-exempt.conf`. It keeps the drop-in only when `sshd -t` accepts it and removes it on an older sshd, so the keys-only rules never depend on it.
+- The status report counts the timers whose last run failed (`timers_failed`) and those whose start condition skipped it (`timers_skipped`, systemd's `Result=exec-condition`), which is no failure.
+
+### Changed
+
+- Root cannot log in over SSH: `00-mamori.conf` sets `PermitRootLogin no`, and the run fails when `sshd -T` still lets root in. Before, its `prohibit-password` was the first value sshd read and beat a later `no`.
+- The references no longer advise trusting the admin's home range, which is often the provider's shared NAT (CGNAT): trust a WireGuard network and the peers instead.
+
+### Fixed
+
+- A network or port left out of a new run loses its firewall rule. Before, UFW kept allowing a network that was no longer trusted.
+- `slim.sh` stops with apt's message when `apt-get -s` fails, instead of planning with an empty removal list.
+- A package kept with `slim.sh apply <package>` stays when only the removed packages had pulled it in: apt keeps it and marks it as manually installed, without upgrading anything. A kept package that needs a removed one stops the run.
+- `systemctl enable` and `set-default` run with `--quiet`, so a run no longer prints `Created symlink` on stderr.
+
 ## [2.2.0] - 2026-12-26
 
 ### Added
@@ -58,7 +77,8 @@ All notable changes to the Mamori skill are documented here. The format follows 
 - Example scripts that harden a server with CrowdSec, its nftables bouncer and fail2ban, and that add a TSIG secondary to NSD, with tests.
 - Claude Code, Codex, and GitHub Copilot plugin manifests and marketplaces.
 
-[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/datenwissenschaften/mamori/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/datenwissenschaften/mamori/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/datenwissenschaften/mamori/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/datenwissenschaften/mamori/compare/v2.0.1...v2.1.0

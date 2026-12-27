@@ -10,7 +10,7 @@ Every installed package is something to patch, and every running service is some
 - printing, Bluetooth and modem packages, which go only while their service does not run;
 - everything that only those packages pulled in.
 
-`slim.sh apply` removes them and boots the machine into `multi-user.target`. It refuses before changing anything when the removal would take the package of a running service; keep such a package by naming it (`slim.sh apply bluez`), or stop its service first.
+`slim.sh apply` removes them and boots the machine into `multi-user.target`. It refuses before changing anything when the removal would take the package of a running service; keep such a package by naming it (`slim.sh apply bluez`), or stop its service first. A kept package stays with everything it needs: apt marks it as manually installed. When it depends on a package that goes, `slim.sh` refuses and names it; keep that package too. A failed `apt-get -s` stops the run with apt's message.
 
 - Check what still uses a device before removing it. A home controller can drive Bluetooth devices through the host's D-Bus without anything being paired: look for containers that mount `/run/dbus` or use the host network (`docker inspect --format '{{.HostConfig.NetworkMode}} {{range .Mounts}}{{.Source}} {{end}}' <container>`).
 - Reboot after a large removal and prove a fresh login, DNS, and every app, as after a catch-up upgrade (see [updates and reboots](updates-and-reboots.md)).

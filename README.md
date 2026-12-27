@@ -18,11 +18,11 @@ CrowdSec itself is covered by the official [CrowdSec skill](https://github.com/c
 - **Lean machines.** `slim.sh` removes desktops, browsers, and printing, Bluetooth and modem support nothing uses, with what only they pulled in, and refuses when that would take a running service.
 - **Home machines and Raspberry Pis.** The same rules behind a home router: NAT is no firewall.
 - **Clean-up and migration.** What may be pruned without asking, what needs the owner, and how Compose stacks become Dokku apps.
-- **Fleet allowlists.** Every server that ssh-es into another, and the admin's home network, sits in fail2ban `ignoreip` and a CrowdSec parser whitelist on every server. Addresses come from `ssh -G` at run time, and each peer is proven unbannable.
+- **Fleet allowlists.** Every server that ssh-es into another, and the admin's WireGuard network, sits in fail2ban `ignoreip`, a CrowdSec parser whitelist and sshd's penalty exemption on every server. Addresses come from `ssh -G` at run time, and each peer is proven unbannable. A home range is never trusted: it is often the provider's shared NAT.
 - **Docker routes around the firewall.** The CrowdSec bouncer must hook `forward`, or banned addresses still reach published container ports. UFW alone does not protect them.
 - **The Ubuntu Pro trap.** Ubuntu Pro's CrowdSec 1.4 outranks the current release until you pin the CrowdSec repository.
 - **Rust coreutils on Ubuntu 26.04.** `install /dev/stdin` with a here-string fails. Write with a redirect.
-- **Lockouts.** Multi-key clients, home NAT, sshd drop-in order, and recovery through a jump host.
+- **Lockouts.** Multi-key clients, home NAT, sshd penalties, drop-in order, and recovery through a jump host.
 - **A second nameserver.** NSD zone transfers with TSIG, registrar glue, and ACME hooks that wait for both servers.
 - **Secrets in a vault.** Agents get a short-lived vault session, and secrets move through pipes.
 - **Dokku runs every service where Dokku runs.** Only the protection, network and monitoring base layer stays on the host, including a home network's DNS.
