@@ -2,3 +2,10 @@
 .env
 /dist/
 node_modules/
+/agent/.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.local.*
+private/
