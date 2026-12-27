@@ -1,0 +1,9 @@
+[Unit]
+Description=Mamori job %i
+Requires=mamori-agent.service
+After=mamori-agent.service
+
+[Service]
+Type=oneshot
+# The agent runs the job; a failed or refused run fails this unit, which the status report counts.
+ExecStart=/usr/bin/curl --fail --silent --show-error --unix-socket /run/mamori/agent.sock -X POST http://agent/v1/jobs/%i?wait=true

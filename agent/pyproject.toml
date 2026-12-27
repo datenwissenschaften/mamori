@@ -1,0 +1,39 @@
+# Development tooling for the Mamori agent. The agent itself lives in skills/mamori/agent, ships inside the skill
+# and runs on the standard library plus the distribution's python3-yaml: no pip on the host.
+[project]
+name = "mamori-agent-dev"
+version = "0"
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6"]
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-bdd>=8", "ruff>=0.8", "mypy>=1.13", "types-pyyaml>=6"]
+
+[tool.uv]
+package = false
+# A release younger than two weeks is not taken, as for the stack's own updates.
+exclude-newer = "2026-12-13T00:00:00Z"
+
+[tool.pytest.ini_options]
+pythonpath = ["../skills/mamori/agent"]
+testpaths = ["tests"]
+bdd_features_base_dir = "tests/features"
+addopts = "--strict-markers"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+src = ["../skills/mamori/agent", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "S", "SIM", "PL", "RUF"]
+# Exceptions are named for what happened (Busy, Refused), not with an Error suffix.
+ignore = ["S603", "PLR2004", "PLR0913", "N818"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S108"]
+
+[tool.mypy]
+strict = true
+mypy_path = "../skills/mamori/agent"
+files = ["../skills/mamori/agent/mamori_agent", "tests"]

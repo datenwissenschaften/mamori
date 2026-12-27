@@ -1,0 +1,20 @@
+[Unit]
+Description=Mamori agent: scheduled jobs behind an API on /run/mamori/agent.sock
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/usr/lib/mamori/agent
+ExecStart=/usr/bin/python3 -s -m mamori_agent
+# A run killed with the agent leaves its pause markers; this resumes those workloads at once.
+ExecStopPost=/usr/bin/python3 -s -m mamori_agent --resume
+Restart=on-failure
+RestartSec=30s
+# Pause hooks drive Dokku and its files under /home and /var/lib, so the sandbox stops at the system folders.
+ProtectSystem=full
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
