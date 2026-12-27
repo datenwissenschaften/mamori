@@ -14,6 +14,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 from mamori_agent.config import Config, GreenboneJob, Jobs, NetscanJob, Peer, TrivyJob
 from mamori_agent.jobs import greenbone, netscan, trivy
 from mamori_agent.jobs.common import CommandError
+from mamori_agent.jobs.common import targets as read_targets
 from mamori_agent.runner import Context, Outcome
 
 scenarios("jobs.feature")
@@ -26,8 +27,9 @@ NMAP = """<nmaprun><host><address addr="192.0.2.10"/><ports>
 <port protocol="tcp" portid="23"><state state="closed"/></port></ports></host></nmaprun>"""
 PEER = """<nmaprun><host><address addr="203.0.113.5"/><ports>
 <port protocol="tcp" portid="443"><state state="open"/><service name="https"/></port></ports></host></nmaprun>"""
-NUCLEI = json.dumps({"template-id": "t", "info": {"severity": "high"}, "host": "192.0.2.10:22",
-                     "extracted-results": ["SECRET"]})  # fmt: skip
+NUCLEI = json.dumps(
+    {"template-id": "t", "info": {"severity": "high"}, "host": "192.0.2.10:22", "extracted-results": ["SECRET"]}
+)
 TRIVY = {"Results": [{"Vulnerabilities": [{"Severity": "HIGH"}, {"Severity": "LOW"}]}]}
 REPORT = """<get_reports_response status="200"><report><report><results>
 <result><host>192.0.2.10</host><port>22/tcp</port><nvt oid="1.2"><name>Weak SSH</name></nvt><severity>7.5</severity>
@@ -38,6 +40,9 @@ class World:
     def __init__(self, tmp: Path) -> None:
         self.root = tmp / "srv"
         self.root.mkdir()
+        for stack in ("trivy", "greenbone"):  # what install.sh leaves
+            (self.root / stack).mkdir()
+            (self.root / stack / "compose.mamori.yaml").write_text("{}")
         self.calls: list[list[str]] = []
         self.order: list[str] = []
         self.images: list[str] = []
@@ -48,8 +53,9 @@ class World:
         self.outcome: Outcome | None = None
         self.running_forever = False
 
-    def shell(self, argv: Sequence[str], *, stdin: str | None = None, output: Path | None = None,
-              timeout: float | None = None) -> str:  # fmt: skip
+    def shell(
+        self, argv: Sequence[str], *, stdin: str | None = None, output: Path | None = None, timeout: float | None = None
+    ) -> str:
         args = [str(arg) for arg in argv]
         self.calls.append(args)
         compose = args[:2] == ["docker", "compose"]
@@ -93,11 +99,14 @@ class World:
             "create_target": '<r status="201" id="t1"/>',
             "create_task": '<r status="201" id="k1"/>',
             "start_task": '<r status="202"><report_id>r1</report_id></r>',
-            "get_tasks": f'<r status="200"><task><status>{"Running" if self.running_forever else "Done"}</status></task></r>',
+            "get_tasks": f'<r status="200"><task><status>{self.task_state()}</status></task></r>',
             "get_reports": REPORT,
             "stop_task": '<r status="202"/>',
         }
         return ET.fromstring(answers[tag])
+
+    def task_state(self) -> str:
+        return "Running" if self.running_forever else "Done"
 
     def available(self) -> float:
         return self.memory.pop(0) if len(self.memory) > 1 else self.memory[0]
@@ -107,10 +116,16 @@ class World:
         if self.targets is not None:
             Path(targets).write_text(self.targets)
         return Config(
-            version=1, name="host-a", stack_root=str(self.root), memory_gate_gb=4,
-            jobs=Jobs(trivy=TrivyJob(), netscan=NetscanJob(targets_file=targets, peers=self.peers),
-                      greenbone=GreenboneJob(targets_file=targets, watchdog_gb=2, pause=("app",))),
-        )  # fmt: skip
+            version=1,
+            name="host-a",
+            stack_root=str(self.root),
+            memory_gate_gb=4,
+            jobs=Jobs(
+                trivy=TrivyJob(),
+                netscan=NetscanJob(targets_file=targets, peers=self.peers),
+                greenbone=GreenboneJob(targets_file=targets, watchdog_gb=2, pause=("app",)),
+            ),
+        )
 
     def context(self) -> Context:
         @contextmanager
@@ -184,9 +199,14 @@ def run_netscan(world: World) -> None:
 
 @when("the greenbone job runs")
 def run_greenbone(world: World) -> None:
-    job = greenbone.Greenbone(world.shell, memory=world.available, gmp=lambda _socket, _password: world.gmp,
-                              password=lambda: "not-a-real-password", today=lambda: DAY,
-                              timing=greenbone.Timing(poll=0, quiet=1, settle=0, scan_poll=0, watchdog=0.01))  # fmt: skip
+    job = greenbone.Greenbone(
+        world.shell,
+        memory=world.available,
+        gmp=lambda _socket, _password: world.gmp,
+        password=lambda: "not-a-real-password",
+        today=lambda: DAY,
+        timing=greenbone.Timing(poll=0, quiet=1, settle=0, scan_poll=0, watchdog=0.01),
+    )
     world.outcome = job.run(world.context())
 
 
@@ -296,3 +316,13 @@ def grace(world: World, seconds: int) -> None:
 @then("the greenbone report counts 1 high")
 def greenbone_counts(world: World) -> None:
     assert world.report("greenbone")["counts"] == {"high": 1}
+
+
+def test_a_target_that_could_pass_as_an_option_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "scan-targets"
+    path.write_text("192.0.2.10\n-oX /etc/passwd\n")
+    with pytest.raises(ValueError, match="no address"):
+        read_targets(str(path))
+    path.write_text("# nothing\n")
+    with pytest.raises(ValueError, match="names no target"):
+        read_targets(str(path))

@@ -1,0 +1,11 @@
+[Unit]
+Description=Mamori netscan scan, weekly on Sunday
+
+[Timer]
+OnCalendar=Sun *-*-* 02:00:00
+Persistent=true
+RandomizedDelaySec=5min
+Unit=mamori-job@netscan.service
+
+[Install]
+WantedBy=timers.target

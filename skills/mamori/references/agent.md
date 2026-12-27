@@ -24,6 +24,18 @@ sudo curl --fail --silent --unix-socket /run/mamori/agent.sock -X POST 'http://a
 - **One at a time.** The same job never runs twice at once.
 - **Pause hooks.** A job that needs memory or quiet pauses workloads first: `ready` must exit 0 within `max_wait_minutes` before `stop` runs, and `start` runs after the job, also when it failed. A marker is written before `stop` and removed after `start` succeeded, so a run killed in between is resumed by the next agent start or the unit's `ExecStopPost`.
 
+## Scan jobs
+
+Each writes `<stack_root>/reports/<category>/<YYYY-MM-DD>/summary.md` and `<category>.json` with severity counts, the layout the evidence collectors read. `agent.sh` enables the timer of every job `agent.yaml` configures and disables the others.
+
+| Job         | Timer                            | What it does                                                                                                                                                                                                                                                                                                          |
+| ----------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trivy`     | Sundays 05:00                    | Every local image, saved to the Trivy stack's `scan/` folder and scanned with `--input`, so the scanner never gets the Docker socket. Vulnerabilities only: the secret scanner would copy secrets into the report. A failed image fails the run; the others are still reported.                                       |
+| `netscan`   | Sundays 02:00                    | `nmap -sV --script vulners` over `targets_file` (addresses, networks or host names, one per line), then nuclei from a pinned image on the open TCP ports nmap found, at `nuclei_rate` requests per second. `peers` run commands on other machines that print nmap XML of the public ports (a forced-command ssh key). |
+| `greenbone` | first Sunday of the month, 03:00 | Only with more than `memory_gate_gb` available: pauses its hooks, starts the stack, sets the admin password from `/etc/mamori/secrets/greenbone-admin` on stdin, waits for the feeds, runs Full and fast on `targets_file` for at most `max_hours`, exports the report and stops the stack with a 300 s grace.        |
+
+Greenbone's watchdog stops the stack when available memory falls below `watchdog_gb`, and the run fails naming it. nuclei and Trivy stay pinned until a Mamori release moves them; nmap updates with the distribution. Change a timer's time in a drop-in, `systemctl edit mamori-trivy.timer`.
+
 ## Configuration
 
 `/etc/mamori/agent.yaml`, owned by root with mode 600, or the agent refuses to start. Unknown keys and missing values stop the start too. Start from [agent.example.yaml](../agent/agent.example.yaml). Secrets never go in it: they are root-only files under `/etc/mamori/secrets/`, written through a pipe from the vault.

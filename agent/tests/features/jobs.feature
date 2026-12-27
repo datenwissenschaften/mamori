@@ -45,6 +45,7 @@ Feature: 2.6.0 scan jobs
 
   Scenario: Greenbone pauses workloads around the stack and scans
     Given 8 GB of available memory and a gate of 4 GB
+    And the scan targets "192.0.2.10"
     When the greenbone job runs
     Then the order was "stop app, compose up, scan, compose stop, compose down, start app"
     And the stack was stopped with a grace of 300 seconds
@@ -52,6 +53,7 @@ Feature: 2.6.0 scan jobs
 
   Scenario: The watchdog stops Greenbone when memory runs low
     Given 8 GB of available memory and a gate of 4 GB
+    And the scan targets "192.0.2.10"
     And memory falls to 1 GB during the scan
     When the greenbone job runs
     Then the run failed naming "watchdog"
