@@ -6,7 +6,7 @@ GIT ?= git
 PRETTIER := npx --yes prettier@3.8.1
 SKILLS_REF := uvx --python 3.13 --from 'git+https://github.com/agentskills/agentskills.git@83021e2be457a9b6679148719c1f6074f0ad975e\#subdirectory=skills-ref' skills-ref
 AGENT := cd agent && uv run --locked
-PYTHON_TREES := . ../skills/mamori/agent
+PYTHON_TREES := . ../skills/mamori/agent ../skills/mamori/scripts/stack/compose.py
 FORMATTED := '**/*.md' '.github/**/*.yml' '.github/plugin/*.json' '.agents/plugins/*.json' '.claude-plugin/*.json' '.codex-plugin/*.json' package.json 'tests/*.mjs' 'contracts/**/*.json'
 VERSION ?= $(shell node -p 'require("./package.json").version')
 
@@ -26,9 +26,10 @@ test:
 	node --test tests/*.test.mjs
 	$(AGENT) pytest -q
 
-# Needs root, systemd and a disposable machine (CI): LUKS on a file container with a local Tang server.
+# Needs root, systemd, Docker and a disposable machine (CI): LUKS with a local Tang server, real compose stacks.
 e2e:
 	sudo bash tests/e2e/volume.sh
+	sudo bash tests/e2e/stack.sh
 
 format:
 	$(PRETTIER) --write $(FORMATTED)
