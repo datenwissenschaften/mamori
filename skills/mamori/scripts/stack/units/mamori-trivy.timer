@@ -1,0 +1,11 @@
+[Unit]
+Description=Mamori trivy scan, weekly on Sunday
+
+[Timer]
+OnCalendar=Sun *-*-* 05:00:00
+Persistent=true
+RandomizedDelaySec=5min
+Unit=mamori-job@trivy.service
+
+[Install]
+WantedBy=timers.target

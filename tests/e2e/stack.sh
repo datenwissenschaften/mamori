@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# End-to-end on a disposable machine (CI) as root with Docker: a fresh Trivy stack on a mounted volume runs its
-# pinned image, and a hand-built stack is adopted with no difference, then refused once it differs.
+# End-to-end on a disposable machine (CI) as root with Docker and systemd: a fresh Trivy stack on a mounted volume
+# runs its pinned image, the agent runs the Trivy scan through its job unit and refuses it once the volume is gone,
+# and a hand-built stack is adopted with no difference, then refused once it differs.
 # Usage: sudo tests/e2e/stack.sh
 set -euo pipefail
 
 INSTALL="$(cd "$(dirname "$0")/../../skills/mamori/scripts/stack" && pwd)/install.sh"
 readonly INSTALL
+STACK="$(dirname "${INSTALL}")"
+readonly STACK
 readonly FRESH=/srv/mamori-stack-e2e
 readonly HAND=/srv/mamori-adopt-e2e
 readonly FILES=(-f compose.base.yaml -f compose.mamori.yaml)
@@ -21,11 +24,14 @@ fails() {
 
 clean_up() {
     cd /
+    systemctl disable --now mamori-agent.service mamori-trivy.timer >/dev/null 2>&1 || true
+    rm -rf /etc/mamori/agent.yaml /usr/lib/mamori
     (cd "${HAND}/trivy" 2>/dev/null && docker compose -f docker-compose.yml down --volumes >/dev/null 2>&1) || true
     umount "${FRESH}" "${HAND}" 2>/dev/null || true
     rm -rf "${FRESH}" "${HAND}"
 }
 trap clean_up EXIT
+trap 'echo "failed at line ${LINENO}" >&2' ERR
 
 step "install refuses a folder that is not mounted"
 mkdir -p "${FRESH}" "${HAND}"
@@ -43,6 +49,25 @@ step "a second run changes nothing"
 cp compose.mamori.yaml /tmp/mamori-e2e-overlay
 bash "${INSTALL}" trivy "${FRESH}"
 cmp compose.mamori.yaml /tmp/mamori-e2e-overlay
+
+step "the agent runs the Trivy scan through its timer's unit"
+bash "${STACK}/maintenance.sh"
+mkdir -p /etc/mamori
+(umask 077 && printf 'version: 1\nname: e2e\nstack_root: %s\njobs:\n  trivy: {}\n' "${FRESH}" >/etc/mamori/agent.yaml)
+bash "${STACK}/agent.sh"
+systemctl start mamori-job@trivy.service || { journalctl -u mamori-job@trivy -u mamori-agent --no-pager | tail -n 40; exit 1; }
+report="$(find "${FRESH}/reports/trivy" -name trivy.json)"
+python3 -c 'import json, sys; json.load(open(sys.argv[1]))["counts"]' "${report}"
+grep -q 'aquasec/trivy' "$(dirname "${report}")/summary.md"
+[[ -z "$(find "${FRESH}/trivy/scan" -name '*.tar')" ]]
+curl --fail --silent --unix-socket /run/mamori/agent.sock http://agent/v1/runs | grep -q '"result": "ok"'
+
+step "a job refuses the volume once it is not mounted"
+cd /
+umount "${FRESH}"
+fails systemctl start mamori-job@trivy.service
+curl --fail --silent --unix-socket /run/mamori/agent.sock http://agent/v1/status | grep -q '"mounted": false'
+mount -t tmpfs mamori-e2e "${FRESH}"
 
 step "a hand-built stack is adopted with no difference"
 mount -t tmpfs mamori-e2e "${HAND}"

@@ -13,6 +13,7 @@ readonly SOCKET=/run/mamori/agent.sock
 readonly MOUNT_DROP_IN="${UNITS}/mamori-job@.service.d/50-mamori-mount.conf"
 readonly PACKAGES=(python3 python3-yaml curl)
 readonly HEALTH_CHECKS=20
+readonly JOBS=(trivy netscan greenbone)
 
 die() {
     echo "$*" >&2
@@ -36,7 +37,7 @@ healthy() {
 }
 
 main() {
-    local here source stack_root unit
+    local here source stack_root unit configured job
     here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     source="${here}/../../agent/mamori_agent"
     [[ -d "${source}" ]] || die "the agent must sit in the skill next to scripts/: ${source} is missing"
@@ -44,7 +45,11 @@ main() {
     [[ -f "${CONFIG}" ]] || die "write ${CONFIG} first (root, mode 600), starting from agent/agent.example.yaml"
     stack_root="$(sed -n 's/^stack_root:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "${CONFIG}")"
     [[ "${stack_root}" == /* ]] || die "${CONFIG} must name an absolute stack_root"
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -q "${PACKAGES[@]}" >/dev/null
+    configured="$(sed -n '/^jobs:/,/^[^[:space:]#]/s/^  \([a-z]*\):.*/\1/p' "${CONFIG}")"
+    local -a packages=("${PACKAGES[@]}")
+    # nmap comes from the distribution and updates with it; nuclei and Trivy run from pinned images.
+    ! grep -qx netscan <<<"${configured}" || packages+=(nmap)
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q "${packages[@]}" >/dev/null
     python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "the agent needs Python 3.11 or later"
     rm -rf "${TARGET}.new"
     mkdir -p "${TARGET}.new"
@@ -62,6 +67,13 @@ RequiresMountsFor=${stack_root}" || true
     systemctl enable --quiet mamori-agent.service
     systemctl restart mamori-agent.service
     healthy || die "the agent does not answer on ${SOCKET}: see journalctl -u mamori-agent"
+    for job in "${JOBS[@]}"; do
+        if grep -qx "${job}" <<<"${configured}"; then
+            systemctl enable --quiet --now "mamori-${job}.timer"
+        else
+            systemctl disable --quiet --now "mamori-${job}.timer"
+        fi
+    done
     echo "The Mamori agent runs and answers on ${SOCKET}; its jobs need ${stack_root} mounted."
 }
 

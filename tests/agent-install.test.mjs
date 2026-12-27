@@ -105,3 +105,29 @@ test("Scenario: an agent that does not answer fails the install", () => {
   assert.notEqual(done.status, 0);
   assert.match(done.stderr, /journalctl -u mamori-agent/);
 });
+
+test("Scenario: the timers of the configured jobs run, and the others stay off", () => {
+  const root = machine();
+  writeFileSync(
+    join(root, "etc/mamori/agent.yaml"),
+    "version: 1\nname: host-a\nstack_root: /srv/example\njobs:\n  trivy: {}\n  greenbone:\n    targets_file: /etc/mamori/scan-targets\n",
+  );
+  const done = install(root);
+  assert.equal(done.status, 0, done.stderr);
+  assert.match(
+    done.calls,
+    /systemctl enable --quiet --now mamori-trivy\.timer/,
+  );
+  assert.match(
+    done.calls,
+    /systemctl enable --quiet --now mamori-greenbone\.timer/,
+  );
+  assert.match(
+    done.calls,
+    /systemctl disable --quiet --now mamori-netscan\.timer/,
+  );
+  assert.match(
+    read(root, "etc/systemd/system/mamori-greenbone.timer"),
+    /^Unit=mamori-job@greenbone\.service$/m,
+  );
+});
