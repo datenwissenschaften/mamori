@@ -1,6 +1,6 @@
 {
   "name": "mamori-skill",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Hardening and clean-up for Linux servers, home machines and Raspberry Pis, alone or as a fleet, with or without Dokku.",
   "license": "MIT",
   "repository": {

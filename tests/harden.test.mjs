@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -48,6 +49,7 @@ sshd() {
         ;;
     -T)
         printf 'passwordauthentication %s\\nkbdinteractiveauthentication no\\npermitrootlogin %s\\n' "\${PASSWORDS}" "\${ROOT_LOGIN}"
+        printf 'clientaliveinterval %s\\nclientalivecountmax %s\\n' \${CLIENT_ALIVE}
         sed -n 's/^PerSourcePenaltyExemptList /persourcepenaltyexemptlist /p' "\${SSHD_PENALTY_EXEMPT}" 2>/dev/null
         seq 100000
         ;;
@@ -121,6 +123,7 @@ function harden(
     sshdVersion,
     penaltyValid,
     rootLogin,
+    clientAlive,
   },
 ) {
   const calls = join(root, "calls");
@@ -149,6 +152,7 @@ function harden(
         SSHD_VERSION: sshdVersion,
         PENALTY_VALID: penaltyValid,
         ROOT_LOGIN: rootLogin,
+        CLIENT_ALIVE: clientAlive,
         SYSCTL_FILE: join(root, "etc/sysctl.d/90-mamori.conf"),
       },
     },
@@ -176,6 +180,7 @@ const healthy = {
   sshdVersion: "10.2p1",
   penaltyValid: "yes",
   rootLogin: "no",
+  clientAlive: "300 2",
 };
 const PENALTY_EXEMPT = "etc/ssh/sshd_config.d/00-mamori-penalty-exempt.conf";
 const read = (root, path) => readFileSync(join(root, path), "utf8");
@@ -325,6 +330,14 @@ test("passwords are switched off in a drop-in that sorts first, and sshd checks 
   assert.match(dropIn, /^PasswordAuthentication no$/m);
   assert.match(dropIn, /^KbdInteractiveAuthentication no$/m);
   assert.match(dropIn, /^PermitRootLogin no$/m);
+  assert.match(dropIn, /^ClientAliveInterval 300$/m);
+  assert.match(dropIn, /^ClientAliveCountMax 2$/m);
+  assert.match(dropIn, /^LoginGraceTime 60$/m);
+  assert.match(dropIn, /^MaxStartups 10:30:60$/m);
+  assert.match(
+    dropIn,
+    /^MACs -umac-64@openssh\.com,umac-64-etm@openssh\.com,umac-128-etm@openssh\.com$/m,
+  );
   assert.ok(
     calls.indexOf("sshd -t") < calls.indexOf("systemctl reload ssh"),
     calls.join("\n"),
@@ -466,6 +479,11 @@ test("the kernel hides its addresses and logs, refuses redirects and source rout
     "net.ipv4.conf.all.send_redirects = 0",
     "net.ipv4.conf.all.accept_source_route = 0",
     "net.ipv4.tcp_syncookies = 1",
+    "net.ipv4.conf.all.secure_redirects = 0",
+    "net.ipv4.conf.default.secure_redirects = 0",
+    "net.ipv4.conf.default.accept_source_route = 0",
+    "net.ipv6.conf.default.accept_source_route = 0",
+    "net.ipv4.conf.default.log_martians = 1",
   ])
     assert.ok(settings.includes(line), line);
   assert.ok(!/ip_forward|rp_filter/.test(settings), settings);
@@ -632,4 +650,67 @@ test("a network and a port left out of the next run lose their firewall rules", 
     "ufw delete allow 443",
     ...PEERS.map((peer) => `ufw delete allow from ${peer}`),
   ]);
+});
+
+for (const [values, passes] of [
+  ["300 3", true],
+  ["900 1", true],
+  ["0 3", false],
+  ["300 0", false],
+  ["901 3", false],
+  ["300 4", false],
+]) {
+  test(`sshd keepalive ${values} ${passes ? "passes" : "fails the run"}`, () => {
+    const { status, stderr } = harden(server(), {
+      ...healthy,
+      clientAlive: values,
+    });
+    assert.equal(status, passes ? 0 : 1, stderr);
+    if (!passes) assert.match(stderr, /ClientAlive/);
+  });
+}
+
+test("only root reads sshd's and cron's configuration", () => {
+  const root = server();
+  const files = [
+    "etc/ssh/sshd_config",
+    "etc/ssh/sshd_config.d/50-cloud-init.conf",
+    "etc/crontab",
+  ];
+  const folders = ["etc/cron.d", "etc/cron.daily"];
+  for (const folder of [...folders, "etc/ssh/sshd_config.d"])
+    mkdirSync(join(root, folder), { recursive: true, mode: 0o755 });
+  for (const file of files)
+    writeFileSync(join(root, file), "", { mode: 0o644 });
+  const { status, stderr } = harden(root, healthy);
+  assert.equal(status, 0, stderr);
+  const mode = (path) => statSync(join(root, path)).mode & 0o777;
+  for (const file of [...files, "etc/ssh/sshd_config.d/00-mamori.conf"])
+    assert.equal(mode(file), 0o600, file);
+  for (const folder of folders) assert.equal(mode(folder), 0o700, folder);
+});
+
+test("unused network protocols cannot be loaded and core dumps are off", () => {
+  const root = server();
+  const { status, stderr } = harden(root, healthy);
+  assert.equal(status, 0, stderr);
+  const modules = read(root, "etc/modprobe.d/90-mamori.conf");
+  for (const module of ["dccp", "tipc", "rds", "sctp"]) {
+    assert.match(modules, new RegExp(`^install ${module} /bin/false$`, "m"));
+    assert.match(modules, new RegExp(`^blacklist ${module}$`, "m"));
+  }
+  assert.equal(
+    read(root, "etc/security/limits.d/90-mamori.conf"),
+    "* hard core 0\n",
+  );
+});
+
+test("a failed status report is retried after 5 minutes, at most 3 times an hour", () => {
+  const root = server();
+  harden(root, healthy);
+  const service = read(root, "etc/systemd/system/mamori-status.service");
+  assert.match(service, /^Restart=on-failure$/m);
+  assert.match(service, /^RestartSec=5min$/m);
+  assert.match(service, /^StartLimitIntervalSec=1h$/m);
+  assert.match(service, /^StartLimitBurst=4$/m);
 });

@@ -24,11 +24,11 @@ Mamori hardens any Debian-family machine, a public server, a home server or a Ra
 
 `harden.sh` applies it on every machine, so one run hardens a fresh install:
 
-- SSH accepts keys only and root cannot log in, through a drop-in that sorts first. On OpenSSH 9.8 and later the trusted addresses are exempt from sshd's penalties, in a drop-in of their own.
+- SSH accepts keys only, root cannot log in, dead clients are dropped after 10 minutes, and weak MACs are off, through a drop-in that sorts first. Only root reads sshd's and cron's configuration. On OpenSSH 9.8 and later the trusted addresses are exempt from sshd's penalties, in a drop-in of their own.
 - UFW denies incoming traffic by default, opens SSH and the given ports to everyone, and every port to trusted addresses.
 - CrowdSec with the nftables bouncer and fail2ban, both trusting the fleet and the admin network. CrowdSec itself (collections, scenarios, the hub, the console) follows the official [CrowdSec skill](https://github.com/crowdsecurity/crowdsec-skill).
 - `unattended-upgrades` installs security updates and reboots at the given time.
-- Kernel settings that hide kernel addresses and logs, block unprivileged BPF, and refuse ICMP redirects and source routes. Forwarding stays as Docker and WireGuard need it.
+- Kernel settings that hide kernel addresses and logs, block unprivileged BPF, refuse ICMP redirects and source routes, and keep unused network protocols and core dumps off. Forwarding stays as Docker and WireGuard need it.
 - A status report of this baseline every 6 hours in `/var/lib/mamori/status.json`, posted to an evidence API only when `/etc/mamori/report.env` exists.
 - Only what the machine needs is installed: `slim.sh` removes the rest.
 

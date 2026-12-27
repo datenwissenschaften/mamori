@@ -15,7 +15,7 @@ const STATUS = new URL("../skills/mamori/scripts/status.sh", import.meta.url);
 const VERSION = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ).version;
-const MACHINE_PATHS = ["/etc/", "/var/", "/proc/"];
+const MACHINE_PATHS = ["/etc/", "/var/", "/proc/", "/sys/"];
 const BOOT = 1766700000;
 const TOKEN = "not-a-real-token";
 const ALL_ACTIVE =
@@ -23,6 +23,7 @@ const ALL_ACTIVE =
 const EVERY_TOOL = "ufw fail2ban-client sshd apt-config";
 // A run its start condition skipped (a prune while a deploy builds) ends with exec-condition.
 const TIMERS = "apt-daily:success certs:exit-code prune:exec-condition";
+const HELD = "example-driver example-agent";
 // Each fake answers like the real command on a hardened machine; a tool named in MISSING is not installed.
 const FAKES = `
 missing() { [[ " \${MISSING} " == *" $1 "* ]]; }
@@ -59,6 +60,8 @@ fail2ban-client() {
 }
 sshd() { missing sshd && return 127; printf 'passwordauthentication no\\n'; seq 100000; }
 stat() { echo "\${ENV_OWNER_MODE}"; }
+apt-mark() { [[ "$1" == showhold && -n "\${HELD}" ]] && printf '%s\\n' \${HELD}; return 0; }
+modinfo() { [[ "$*" == "-F version nvidia" && -n "\${NVIDIA_BUILT}" ]] && echo "\${NVIDIA_BUILT}"; }
 curl() {
     local arg previous=""
     echo "curl $*" >>"\${CALLS}"
@@ -67,7 +70,12 @@ curl() {
 }
 `;
 
-function machine({ reportEnv } = {}) {
+function machine({
+  reportEnv,
+  rebootRequired = true,
+  nvidiaLoaded,
+  rebootGuard,
+} = {}) {
   const root = mkdtempSync(join(tmpdir(), "mamori-status-"));
   let script = readFileSync(STATUS, "utf8");
   for (const path of MACHINE_PATHS)
@@ -80,7 +88,21 @@ function machine({ reportEnv } = {}) {
     'NAME="Example"\nPRETTY_NAME="Example Linux 13"\nID=debian\n',
   );
   writeFileSync(join(root, "proc/stat"), `cpu 1 2 3\nbtime ${BOOT}\n`);
-  writeFileSync(join(root, "var/run/reboot-required"), "");
+  if (rebootRequired) writeFileSync(join(root, "var/run/reboot-required"), "");
+  if (nvidiaLoaded) {
+    mkdirSync(join(root, "sys/module/nvidia"), { recursive: true });
+    writeFileSync(
+      join(root, "sys/module/nvidia/version"),
+      `${nvidiaLoaded}
+`,
+    );
+  }
+  if (rebootGuard)
+    writeFileSync(
+      join(root, "etc/mamori/reboot-guard"),
+      `${rebootGuard}
+`,
+    );
   if (reportEnv) writeFileSync(join(root, "etc/mamori/report.env"), reportEnv);
   return root;
 }
@@ -93,6 +115,8 @@ function report(
     host = "Web_1",
     ownerMode = "0 600",
     timers = TIMERS,
+    held = HELD,
+    nvidiaBuilt = "",
   } = {},
 ) {
   const file = (name) => join(root, name);
@@ -111,6 +135,8 @@ function report(
         HOST: host,
         ENV_OWNER_MODE: ownerMode,
         TIMERS: timers,
+        HELD: held,
+        NVIDIA_BUILT: nvidiaBuilt,
       },
     },
   );
@@ -154,8 +180,11 @@ test("the report holds the baseline of the machine", () => {
       crowdsec_bouncer_active: true,
       sshd_password_auth_off: true,
       reboot_time: "04:00",
+      reboot_guard: null,
       timers_failed: 1,
       timers_skipped: 1,
+      held_packages: 2,
+      held_package_names: "example-driver,example-agent",
     },
   );
 });
@@ -185,6 +214,43 @@ test("missing tools read as inactive with 0 and the report still runs", () => {
   assert.equal(found.timers_failed, 0);
   assert.equal(found.timers_skipped, 0);
   assert.equal(found.reboot_time, null);
+});
+
+test("a loaded NVIDIA driver older than the one built for the kernel needs a reboot", () => {
+  for (const [built, needed] of [
+    ["580.20.01", true],
+    ["580.10.01", false],
+    ["", false],
+  ]) {
+    const {
+      status,
+      stderr,
+      report: found,
+    } = report(machine({ rebootRequired: false, nvidiaLoaded: "580.10.01" }), {
+      nvidiaBuilt: built,
+    });
+    assert.equal(status, 0, stderr);
+    assert.equal(found.reboot_required, needed, built);
+  }
+  const { report: plain } = report(machine({ rebootRequired: false }));
+  assert.equal(plain.reboot_required, false);
+});
+
+test("a machine with its own reboot timer names it in reboot-guard", () => {
+  const guarded = (active) =>
+    report(machine({ rebootGuard: "reboot-guard.timer" }), { active }).report
+      .reboot_guard;
+  assert.equal(
+    guarded(`${ALL_ACTIVE} reboot-guard.timer`),
+    "reboot-guard.timer",
+  );
+  assert.equal(guarded(ALL_ACTIVE), "reboot-guard.timer inactive");
+});
+
+test("no held packages read as 0 and null", () => {
+  const { report: found } = report(machine(), { held: "" });
+  assert.equal(found.held_packages, 0);
+  assert.equal(found.held_package_names, null);
 });
 
 test("nothing leaves the machine without report.env", () => {
@@ -218,6 +284,14 @@ test("the report is posted as evidence with the token kept out of the arguments"
   assert.ok(Object.keys(posted.counts).length <= 20);
   const json = posted.summary.match(/```json\n([\s\S]*?)\n```/)[1];
   assert.deepEqual(JSON.parse(json), found);
+});
+
+test("a post that times out or is refused is retried 3 times, 20 seconds apart", () => {
+  const { status, stderr, calls } = report(
+    machine({ reportEnv: env("https://evidence.example.com/api/evidence") }),
+  );
+  assert.equal(status, 0, stderr);
+  assert.match(calls, / --retry 3 --retry-delay 20 --retry-connrefused /);
 });
 
 for (const [url, posts] of [

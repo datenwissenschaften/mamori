@@ -4,6 +4,21 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-27
+
+### Added
+
+- `00-mamori.conf` closes dead SSH clients and limits logins as the CIS benchmark asks: `ClientAliveInterval 300` and `ClientAliveCountMax 2` (a client that does not answer for 10 minutes is dropped, a long session that answers stays), `LoginGraceTime 60`, `MaxStartups 10:30:60`, and the MACs CIS calls weak removed. The run fails when `sshd -T` shows a keepalive outside 1-900 seconds and 1-3 counts, for example from a drop-in that sorts earlier. Before, sshd's default `ClientAliveInterval 0` applied wherever no other drop-in set it.
+- Only root reads `/etc/ssh/sshd_config`, its drop-ins, `/etc/crontab` and the `/etc/cron.*` folders.
+- The kernel refuses secure ICMP redirects and sets the `default` values next to `all` for source routes and martian logging. DCCP, TIPC, RDS and SCTP cannot be loaded (`/etc/modprobe.d/90-mamori.conf`), and core dumps are off for logins (`/etc/security/limits.d/90-mamori.conf`).
+- The status report lists the held packages (`held_packages`, `held_package_names`), and names a machine's own reboot timer (`reboot_guard`, with `inactive` when it does not run) when `/etc/mamori/reboot-guard` holds its unit name, for machines that reboot through it instead of unattended-upgrades.
+- The CIS checks Mamori leaves failing on purpose, and why, are listed in the [2.4.0 plan](docs/2.4.0-implementation-plan.md).
+
+### Fixed
+
+- The status report retries a post that timed out, was refused or got a 5xx, 3 times 20 seconds apart, and `mamori-status.service` runs a failed report again after 5 minutes, at most 3 times an hour. Before, one network timeout left the unit failed until the next run 6 hours later.
+- `reboot_required` is also true when the loaded NVIDIA driver is older than the one built for the running kernel. NVIDIA's packages never create `/var/run/reboot-required`.
+
 ## [2.3.0] - 2026-12-27
 
 ### Added
