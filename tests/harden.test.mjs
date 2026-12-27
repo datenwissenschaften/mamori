@@ -38,7 +38,7 @@ systemctl() {
     esac
 }
 ufw() {
-    case "$1" in status) echo "Status: \${UFW}"; echo "Default: deny (incoming), allow (outgoing), disabled (routed)"; seq 100000 ;; *) echo "ufw $*" >>"\${CALLS}" ;; esac
+    case "$1" in status) echo "Status: \${UFW}"; echo "Default: deny (incoming), allow (outgoing), disabled (routed)"; [[ -z "\${UFW_RULES}" ]] || echo "\${UFW_RULES}"; seq 100000 ;; *) echo "ufw $*" >>"\${CALLS}" ;; esac
 }
 sshd() {
     case "$1" in
@@ -77,7 +77,9 @@ sysctl() {
     -n) [[ "\${SYSCTL_APPLIED}" == yes ]] && sed -n "s/^$2 = //p" "\${SYSCTL_FILE}" ;;
     esac
 }
-ss() { [[ "\${PORT_8080}" == taken ]] && echo 'LISTEN 0 511 0.0.0.0:8080 0.0.0.0:* users:(("niwa",pid=7,fd=3))'; return 0; }
+ss() {
+    [[ "$1" != -tnH ]] || { [[ -z "\${SSH_PEERS}" ]] || echo "\${SSH_PEERS}"; return 0; }
+    [[ "\${PORT_8080}" == taken ]] && echo 'LISTEN 0 511 0.0.0.0:8080 0.0.0.0:* users:(("niwa",pid=7,fd=3))'; return 0; }
 `;
 
 function server(os = "debian") {
@@ -124,6 +126,8 @@ function harden(
     penaltyValid,
     rootLogin,
     clientAlive,
+    sshPeers,
+    ufwRules,
   },
 ) {
   const calls = join(root, "calls");
@@ -153,6 +157,8 @@ function harden(
         PENALTY_VALID: penaltyValid,
         ROOT_LOGIN: rootLogin,
         CLIENT_ALIVE: clientAlive,
+        SSH_PEERS: sshPeers,
+        UFW_RULES: ufwRules,
         SYSCTL_FILE: join(root, "etc/sysctl.d/90-mamori.conf"),
       },
     },
@@ -181,6 +187,8 @@ const healthy = {
   penaltyValid: "yes",
   rootLogin: "no",
   clientAlive: "300 2",
+  sshPeers: "0      0      192.0.2.5:22 198.51.100.7:50422",
+  ufwRules: "",
 };
 const PENALTY_EXEMPT = "etc/ssh/sshd_config.d/00-mamori-penalty-exempt.conf";
 const read = (root, path) => readFileSync(join(root, path), "utf8");
@@ -713,4 +721,133 @@ test("a failed status report is retried after 5 minutes, at most 3 times an hour
   assert.match(service, /^RestartSec=5min$/m);
   assert.match(service, /^StartLimitIntervalSec=1h$/m);
   assert.match(service, /^StartLimitBurst=4$/m);
+});
+
+const TRUSTED_ONLY = ["--ssh-from=trusted", ...ARGS];
+const CONTAINERS = "172.17.0.0/16";
+const sshOpenToEveryone = (calls) => calls.includes("ufw allow 22/tcp");
+
+test("without --ssh-from SSH stays open to everyone", () => {
+  const { status, stderr, calls } = harden(server(), healthy);
+  assert.equal(status, 0, stderr);
+  assert.ok(sshOpenToEveryone(calls));
+});
+
+test("--ssh-from=trusted leaves SSH to the trusted addresses, which reach every port", () => {
+  const { status, stderr, calls } = harden(server(), {
+    ...healthy,
+    args: TRUSTED_ONLY,
+  });
+  assert.equal(status, 0, stderr);
+  assert.ok(!sshOpenToEveryone(calls), calls.join("\n"));
+  assert.ok(!calls.some((call) => call.includes("port 22")), calls.join("\n"));
+  for (const entry of ALLOWED)
+    assert.ok(calls.includes(`ufw allow from ${entry}`), entry);
+});
+
+test("an --ssh-from network reaches SSH only and stays bannable", () => {
+  const root = server();
+  const { status, stderr, calls } = harden(root, {
+    ...healthy,
+    args: [`--ssh-from=${CONTAINERS}`, ...ARGS],
+  });
+  assert.equal(status, 0, stderr);
+  assert.ok(!sshOpenToEveryone(calls));
+  assert.ok(
+    calls.includes(`ufw allow from ${CONTAINERS} to any port 22 proto tcp`),
+    calls.join("\n"),
+  );
+  assert.ok(!calls.includes(`ufw allow from ${CONTAINERS}`));
+  assert.doesNotMatch(
+    read(root, "etc/fail2ban/jail.d/zz-mamori-allowlist.local"),
+    /172\.17/,
+  );
+  assert.doesNotMatch(
+    read(root, "etc/crowdsec/parsers/s02-enrich/mamori-allowlist.yaml"),
+    /172\.17/,
+  );
+});
+
+test("a run with --ssh-from deletes the public SSH rule after adding the new rules", () => {
+  const root = server();
+  harden(root, healthy);
+  const { status, stderr, calls } = harden(root, {
+    ...healthy,
+    args: [`--ssh-from=${CONTAINERS}`, ...ARGS],
+  });
+  assert.equal(status, 0, stderr);
+  const deleted = calls.indexOf("ufw delete allow 22/tcp");
+  const added = calls.indexOf(
+    `ufw allow from ${CONTAINERS} to any port 22 proto tcp`,
+  );
+  assert.ok(deleted > added && added >= 0, calls.join("\n"));
+  assert.deepEqual(
+    calls.filter((call) => call.startsWith("ufw delete ")),
+    ["ufw delete allow 22/tcp"],
+  );
+});
+
+for (const value of ["example.com", "10.0.0.1/8", ""])
+  test(`--ssh-from=${value} is rejected before anything changes`, () => {
+    const { status, calls } = harden(server(), {
+      ...healthy,
+      args: [`--ssh-from=${value}`, ...ARGS],
+    });
+    assert.equal(status, 1);
+    assert.deepEqual(calls, []);
+  });
+
+test("--ssh-from stops before any change when no SSH session comes from an allowed address", () => {
+  const { status, stderr, calls } = harden(server(), {
+    ...healthy,
+    args: TRUSTED_ONLY,
+    sshPeers: "0      0      192.0.2.5:22 192.0.2.99:50422",
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, /lock/);
+  assert.deepEqual(calls, []);
+});
+
+test("--ssh-from counts an IPv4 client on the IPv6 socket as its IPv4 address", () => {
+  const { status, stderr } = harden(server(), {
+    ...healthy,
+    args: TRUSTED_ONLY,
+    sshPeers: [
+      "0      0      [::ffff:192.0.2.5]:22 [::ffff:192.0.2.99]:50422",
+      "0      0      [::ffff:192.0.2.5]:22 [::ffff:203.0.113.10]:50423",
+    ].join("\n"),
+  });
+  assert.equal(status, 0, stderr);
+});
+
+test("--ssh-from from a console, without SSH sessions, goes on", () => {
+  const { status, stderr } = harden(server(), {
+    ...healthy,
+    args: TRUSTED_ONLY,
+    sshPeers: "",
+  });
+  assert.equal(status, 0, stderr);
+});
+
+for (const rule of [
+  "OpenSSH                    ALLOW       Anywhere",
+  "22/tcp (v6)                ALLOW       Anywhere (v6)",
+])
+  test(`with --ssh-from a foreign rule "${rule.split(" ")[0]}" that keeps SSH public fails the run`, () => {
+    const { status, stderr } = harden(server(), {
+      ...healthy,
+      args: TRUSTED_ONLY,
+      ufwRules: rule,
+    });
+    assert.equal(status, 1);
+    assert.match(stderr, /still allows SSH from anywhere/);
+    assert.ok(stderr.includes(rule.split(" ")[0]), stderr);
+  });
+
+test("a foreign public SSH rule is fine without --ssh-from", () => {
+  const { status, stderr } = harden(server(), {
+    ...healthy,
+    ufwRules: "OpenSSH                    ALLOW       Anywhere",
+  });
+  assert.equal(status, 0, stderr);
 });

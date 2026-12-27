@@ -2,7 +2,8 @@
 # Runs on one machine as root (Debian, Ubuntu or Raspberry Pi OS; amd64, arm64 or armhf): keys-only SSH, a firewall,
 # CrowdSec with its nftables bouncer and fail2ban, security updates that reboot at a set time, and a status report.
 # Trusted addresses (the fleet and the admin network) are never banned and reach every port.
-# Usage: harden.sh <reboot-time HH:MM> <open-ports, e.g. 80,443,53, or none> <trusted address-or-network>...
+# SSH is open to everyone, or with --ssh-from only to the trusted addresses (=trusted) plus the networks listed.
+# Usage: harden.sh [--ssh-from=<trusted|network,...>] <reboot-time HH:MM> <open-ports, e.g. 80,443,53, or none> <trusted address-or-network>...
 set -euo pipefail
 
 readonly REPOSITORY_SCRIPT=https://install.crowdsec.net
@@ -274,11 +275,15 @@ configure_sshd() {
 }
 
 firewall_rules() {
-    local ports="$1" entry port
+    local ports="$1" entry port network
     shift
     echo "default deny incoming"
     echo "default allow outgoing"
-    echo "allow ${SSH_PORT}"
+    if [[ -z "${ssh_from}" ]]; then
+        echo "allow ${SSH_PORT}"
+    elif [[ "${ssh_from}" != trusted ]]; then
+        for network in ${ssh_from//,/ }; do echo "allow from ${network} to any port ${SSH_PORT%/*} proto tcp"; done
+    fi
     if [[ "${ports}" != none ]]; then
         for port in ${ports//,/ }; do echo "allow ${port}"; done
     fi
@@ -290,17 +295,18 @@ configure_firewall() {
     rules="$(firewall_rules "$@")"
     [[ ! -f "${FIREWALL_STATE}" ]] || previous="$(<"${FIREWALL_STATE}")"
     changed_file "${FIREWALL_STATE}" "${rules}" || return 0
-    # UFW keeps a rule until it is deleted, so a network or port the new run leaves out would stay open.
+    while read -r rule; do
+        # shellcheck disable=SC2086 # each rule is a list of ufw arguments
+        ufw ${rule} >/dev/null
+    done <<<"${rules}"
+    # UFW keeps a rule until it is deleted, so a network or port the new run leaves out would stay open. The new
+    # rules come first, so no source loses SSH in between.
     while read -r rule; do
         if [[ "${rule}" == allow* ]] && ! grep -xF "${rule}" <<<"${rules}" >/dev/null; then
             # shellcheck disable=SC2086 # each rule is a list of ufw arguments
             ufw delete ${rule} >/dev/null
         fi
     done <<<"${previous}"
-    while read -r rule; do
-        # shellcheck disable=SC2086 # each rule is a list of ufw arguments
-        ufw ${rule} >/dev/null
-    done <<<"${rules}"
     ufw --force enable >/dev/null
 }
 
@@ -369,6 +375,13 @@ verify() {
         die "The kernel did not take the Mamori settings in ${KERNEL}"
     ufw status verbose | grep -x "Status: active" >/dev/null || die "The firewall is not active"
     ufw status verbose | grep "deny (incoming)" >/dev/null || die "The firewall does not deny incoming traffic by default"
+    if [[ -n "${ssh_from}" ]]; then
+        local public
+        # Read whole first, so a long rule list never breaks a pipe.
+        public="$(ufw status)"
+        public="$(grep -E "^(22(/tcp)?|OpenSSH)( \(v6\))? +ALLOW( IN)? +Anywhere( \(v6\))?( |$)" <<<"${public}")" &&
+            die "The firewall still allows SSH from anywhere through a rule Mamori did not write; delete it with an open session: ${public//$'\n'/; }"
+    fi
     cscli lapi status >/dev/null || die "The CrowdSec local API does not answer"
     cscli bouncers list -o raw | grep '^cs-firewall-bouncer-' >/dev/null || die "The firewall bouncer is not registered"
     # Docker's published ports bypass the input hook, so on a Docker host the bouncer must also drop in forward.
@@ -384,7 +397,31 @@ verify() {
     done
 }
 
+# Run before the firewall changes: an SSH session from an address that keeps no SSH rule would be cut off.
+refuse_lockout() {
+    local extra=()
+    [[ "${ssh_from}" == trusted ]] || IFS=, read -ra extra <<<"${ssh_from}"
+    ss -tnH state established "( sport = :${SSH_PORT%/*} )" | python3 -I -c '
+import ipaddress, sys
+allowed = [ipaddress.ip_network(entry) for entry in sys.argv[1:]]
+peers = []
+for line in sys.stdin:
+    fields = line.split()
+    if len(fields) >= 4:
+        address = ipaddress.ip_address(fields[3].rsplit(":", 1)[0].strip("[]").split("%")[0])
+        peers.append(getattr(address, "ipv4_mapped", None) or address)
+sys.exit(1 if peers and not any(peer in network for peer in peers for network in allowed) else 0)
+' "$@" "${extra[@]}" ||
+        die "No SSH session comes from a trusted address or an --ssh-from network: --ssh-from would lock you out. Connect over a trusted network first."
+}
+
 main() {
+    ssh_from=""
+    if [[ "${1:-}" == --ssh-from=* ]]; then
+        ssh_from="${1#--ssh-from=}"
+        shift
+        [[ -n "${ssh_from}" ]] || die "pass --ssh-from=trusted or the networks that may reach SSH, comma-separated"
+    fi
     (($# > 2)) || die "pass the reboot time, the open ports and the trusted addresses and networks"
     local reboot_time="$1" ports="$2"
     shift 2
@@ -392,6 +429,12 @@ main() {
     [[ "${ports}" == none || "${ports}" =~ ^[0-9]{1,5}(,[0-9]{1,5})*$ ]] || die "pass the open ports as 80,443 or none"
     python3 -I -c 'import ipaddress, sys; [ipaddress.ip_network(entry) for entry in sys.argv[1:]]' "$@" ||
         die "pass IP addresses or networks without host bits"
+    if [[ -n "${ssh_from}" && "${ssh_from}" != trusted ]]; then
+        [[ "${ssh_from}" =~ ^[0-9a-fA-F.:/]+(,[0-9a-fA-F.:/]+)*$ ]] &&
+            python3 -I -c 'import ipaddress, sys; [ipaddress.ip_network(entry) for entry in sys.argv[1].split(",")]' "${ssh_from}" ||
+            die "pass --ssh-from=trusted or networks without host bits, comma-separated"
+    fi
+    [[ -z "${ssh_from}" ]] || refuse_lockout "$@"
     export DEBIAN_FRONTEND=noninteractive
     install_packages fail2ban python3-systemd ufw unattended-upgrades
     configure_sshd "$@"
@@ -420,7 +463,7 @@ main() {
     configure_fail2ban "$@"
     configure_status
     verify "$@"
-    echo "Hardened: keys-only SSH, a firewall open on SSH and ${ports}, reboots at ${reboot_time}; CrowdSec and fail2ban trust $# addresses and networks."
+    echo "Hardened: keys-only SSH, a firewall open on ${ssh_from:+trusted-only }SSH and ${ports}, reboots at ${reboot_time}; CrowdSec and fail2ban trust $# addresses and networks."
 }
 
 [[ "${BASH_SOURCE[0]}" != "${0}" ]] || main "$@"

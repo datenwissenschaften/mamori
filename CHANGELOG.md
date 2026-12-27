@@ -4,6 +4,18 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-27
+
+### Added
+
+- `--ssh-from` for `harden.sh` and `setup.sh` closes SSH to the internet. `--ssh-from=trusted` leaves SSH to the trusted addresses, which reach every port already; a comma-separated list of networks also lets those reach SSH and nothing else (`allow from <network> to any port 22 proto tcp`), for example Docker containers that ssh into their own host, without trusting them in CrowdSec or fail2ban. Like the ports and the trusted networks it is part of every run: a run without it opens SSH to everyone again.
+- With `--ssh-from` the run stops before any change when SSH sessions are open and none comes from a trusted address or an `--ssh-from` network, so the admin's own session is never cut off. A console run without SSH sessions goes on.
+- With `--ssh-from` the run fails when another rule (`OpenSSH`, `22/tcp` from anywhere, added by hand or by the image) still keeps SSH public, and names it. Mamori does not delete rules it did not write.
+
+### Changed
+
+- A changed rule set adds the new firewall rules before it deletes the ones the run leaves out, so no source loses access in between.
+
 ## [2.4.0] - 2026-12-27
 
 ### Added
@@ -92,7 +104,9 @@ All notable changes to the Mamori skill are documented here. The format follows 
 - Example scripts that harden a server with CrowdSec, its nftables bouncer and fail2ban, and that add a TSIG secondary to NSD, with tests.
 - Claude Code, Codex, and GitHub Copilot plugin manifests and marketplaces.
 
-[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/datenwissenschaften/mamori/compare/v2.4.0...v2.5.0
+[2.4.0]: https://github.com/datenwissenschaften/mamori/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/datenwissenschaften/mamori/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/datenwissenschaften/mamori/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/datenwissenschaften/mamori/compare/v2.1.0...v2.1.1
