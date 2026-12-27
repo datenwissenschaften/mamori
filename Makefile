@@ -5,6 +5,8 @@ GITLEAKS_VERSION := 8.30.1
 GIT ?= git
 PRETTIER := npx --yes prettier@3.8.1
 SKILLS_REF := uvx --python 3.13 --from 'git+https://github.com/agentskills/agentskills.git@83021e2be457a9b6679148719c1f6074f0ad975e\#subdirectory=skills-ref' skills-ref
+AGENT := cd agent && uv run --locked
+PYTHON_TREES := . ../skills/mamori/agent
 FORMATTED := '**/*.md' '.github/**/*.yml' '.github/plugin/*.json' '.agents/plugins/*.json' '.claude-plugin/*.json' '.codex-plugin/*.json' package.json 'tests/*.mjs' 'contracts/**/*.json'
 VERSION ?= $(shell node -p 'require("./package.json").version')
 
@@ -16,9 +18,13 @@ lint:
 	$(PRETTIER) --check $(FORMATTED)
 	$(SKILLS_REF) validate skills/mamori
 	find skills/mamori/scripts tests/e2e -name '*.sh' -exec shellcheck --severity=warning {} +
+	$(AGENT) ruff check $(PYTHON_TREES)
+	$(AGENT) ruff format --check $(PYTHON_TREES)
+	$(AGENT) mypy
 
 test:
 	node --test tests/*.test.mjs
+	$(AGENT) pytest -q
 
 # Needs root, systemd and a disposable machine (CI): LUKS on a file container with a local Tang server.
 e2e:
@@ -26,6 +32,7 @@ e2e:
 
 format:
 	$(PRETTIER) --write $(FORMATTED)
+	$(AGENT) ruff format $(PYTHON_TREES)
 
 # A missing scanner or another version fails like a finding.
 scanner:

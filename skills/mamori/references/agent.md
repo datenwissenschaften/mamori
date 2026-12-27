@@ -1,0 +1,31 @@
+# Agent
+
+The Mamori agent runs on a stack host as `mamori-agent.service`. Everything that runs on a schedule, holds state or decides goes through it: scans now, updates from 2.7.0, collectors from 2.8.0. Installers stay shell scripts; the agent drives the host behind one API.
+
+## API
+
+HTTP on `/run/mamori/agent.sock`, a socket only root can open. Timers, the admin and the skill use the same calls:
+
+```bash
+sudo curl --silent --unix-socket /run/mamori/agent.sock http://agent/v1/status
+sudo curl --silent --unix-socket /run/mamori/agent.sock http://agent/v1/runs?limit=10
+sudo curl --fail --silent --unix-socket /run/mamori/agent.sock -X POST 'http://agent/v1/jobs/trivy?wait=true'
+```
+
+- `GET /v1/health`, `GET /v1/status` (mount, lock, running and paused jobs, each job's last run), `GET /v1/runs`.
+- `POST /v1/jobs/<job>` starts a job in the background (202); with `?wait=true` it answers at the run's end: 200 ok, 500 failed, 409 refused because the maintenance lock or the same job is busy, 503 refused because the stack root is not mounted, 404 for an unknown job.
+- A timer starts `mamori-job@<job>.service`, whose `curl --fail` makes the unit fail with the run, so the status report counts failed runs under `timers_failed`.
+- Every run, refused ones too, lands in `/var/lib/mamori/agent/runs.jsonl`.
+
+## Rules every job keeps
+
+- **Mounted volume.** A job runs only while `stack_root` is a mounted file system; otherwise it is refused before it writes anything.
+- **Maintenance lock.** A scan holds the lock shared for its whole run and is refused while an update or a reboot holds it exclusively.
+- **One at a time.** The same job never runs twice at once.
+- **Pause hooks.** A job that needs memory or quiet pauses workloads first: `ready` must exit 0 within `max_wait_minutes` before `stop` runs, and `start` runs after the job, also when it failed. A marker is written before `stop` and removed after `start` succeeded, so a run killed in between is resumed by the next agent start or the unit's `ExecStopPost`.
+
+## Configuration
+
+`/etc/mamori/agent.yaml`, owned by root with mode 600, or the agent refuses to start. Unknown keys and missing values stop the start too. Start from [agent.example.yaml](../agent/agent.example.yaml). Secrets never go in it: they are root-only files under `/etc/mamori/secrets/`, written through a pipe from the vault.
+
+The sandbox is `ProtectSystem=full`, `PrivateTmp` and `NoNewPrivileges`, like the status report: pause hooks drive Dokku, whose files live under `/home` and `/var/lib`.

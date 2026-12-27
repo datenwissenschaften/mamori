@@ -53,6 +53,7 @@ Mamori hardens any Debian-family machine, a public server, a home server or a Ra
 - [Migrating to Dokku](references/migrating-to-dokku.md) for moving Compose stacks into Dokku apps.
 - [Lean machines](references/lean-machines.md) for removing unneeded packages and services, and keeping a small machine fast.
 - [Home machines](references/home-machines.md) for Raspberry Pis and machines behind a home router or often switched off.
+- [Agent](references/agent.md) for the Mamori agent on a stack host: its API, the jobs, pause hooks and the mount check.
 - [Security stack](references/security-stack.md) for a host that runs Wazuh, CISO Assistant, Greenbone and the scanners: the maintenance lock, the guarded reboot and the encrypted volume.
 
 ## Scripts
@@ -64,3 +65,4 @@ Mamori hardens any Debian-family machine, a public server, a home server or a Ra
 - [nameserver/secondary.sh](scripts/nameserver/secondary.sh) runs on the admin machine. It makes one server the TSIG secondary of another's NSD with [primary.sh](scripts/nameserver/primary.sh), [secondary-host.sh](scripts/nameserver/secondary-host.sh), and [zones-to-secondary.awk](scripts/nameserver/zones-to-secondary.awk).
 - [stack/maintenance.sh](scripts/stack/maintenance.sh) runs on a stack host as root: `maintenance.sh [--reboot-at=HH:MM]`. It installs the maintenance lock that apt waits for, and with `--reboot-at` the guarded reboot, [stack/reboot-guard.sh](scripts/stack/reboot-guard.sh), which reboots once no scan, backup or update holds the lock. See [security stack](references/security-stack.md).
 - [stack/secure-volume.sh](scripts/stack/secure-volume.sh) runs on a stack host as root: `secure-volume.sh create <name> <device|file:/path:SIZE> <mountpoint> <tang-url> <tang-thumbprint>` with the recovery passphrase on stdin, `adopt <name> <device|file:/path> <mountpoint>` or `check <mountpoint>`. A LUKS2 volume that unlocks through Tang at boot, on a disk or a file container, never formats a device that holds data, and keeps the bare mountpoint immutable. See [security stack](references/security-stack.md).
+- [stack/agent.sh](scripts/stack/agent.sh) runs on a stack host as root after `maintenance.sh`: `agent.sh`. It installs the Mamori agent from the skill (`agent/mamori_agent`, standard library plus `python3-yaml`), its units and the `mamori-job@<job>.service` that timers start, then proves the API answers on `/run/mamori/agent.sock`. Write `/etc/mamori/agent.yaml` first from [agent.example.yaml](agent/agent.example.yaml). See [agent](references/agent.md).

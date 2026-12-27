@@ -1,0 +1,22 @@
+# /etc/mamori/agent.yaml: root, mode 600. Unknown keys and missing values stop the agent's start.
+# It names no secrets: those are root-only files in /etc/mamori/secrets/.
+version: 1
+name: host-a # the name reports use
+stack_root: /srv/mamori # the encrypted volume's mountpoint; jobs refuse to run while it is not mounted
+memory_gate_gb: 4 # Greenbone starts only with more memory available than this
+pause: # workloads stopped around a job: argv lists, no shell
+  - name: example-app
+    ready: [/usr/bin/test, "!", -e, /var/lib/example-app/busy] # exit 0 when it may stop now
+    stop: [/usr/bin/dokku, ps:scale, example-app, web=0]
+    start: [/usr/bin/dokku, ps:scale, example-app, web=1]
+    max_wait_minutes: 180
+jobs:
+  trivy: {}
+  netscan:
+    targets_file: /etc/mamori/scan-targets # one address or network per line
+    nuclei_rate: 30
+  greenbone:
+    targets_file: /etc/mamori/scan-targets
+    watchdog_gb: 2
+    max_hours: 18
+    pause: [example-app]

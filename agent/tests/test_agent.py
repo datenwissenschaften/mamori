@@ -310,3 +310,13 @@ def hooks_ran(world: World, order: str) -> None:
 def no_marker(world: World) -> None:
     markers = world.paths.state / "paused"
     assert not markers.exists() or not any(markers.iterdir())
+
+
+def test_the_example_configuration_loads(tmp_path: Path) -> None:
+    example = Path(__file__).parents[2] / "skills/mamori/agent/agent.example.yaml"
+    path = tmp_path / "agent.yaml"
+    path.write_text(example.read_text())
+    path.chmod(0o600)
+    config = load(path, owner=os.getuid())
+    assert config.jobs.greenbone is not None
+    assert config.jobs.greenbone.pause == ("example-app",)

@@ -23,7 +23,7 @@ An AI step (Claude, through the Anthropic API) reads release notes before an upd
 - **Patch updates may install by themselves; minors and majors never do.** A patch release is applied without a human only when every rule gate passes and a valid AI review says "no breaking change". A backup comes first, a failure rolls back, and a report follows every run. Minor and major releases always wait for the owner's approval, so `auto` knows only `none`, `patch` and `digest`.
 - **The register and the evidence are backed up off the host.** restic, encrypted, every night, to an off-site repository (an rclone remote such as Dropbox), with a monthly restore test. Only the CISO Assistant database and the evidence and report folders go; Wazuh's indices are bulky, and losing them costs alert history, not the register or the evidence, so they stay out.
 - **Configuration is YAML** (`python3-yaml` from the distribution). **Prefill runs in the agent** on the register's host. **Uptime Kuma is read through its public status-page endpoints**, which need no credentials.
-- **Prereleases are CI artifacts.** Each push to `main` builds a uniquely versioned agent tarball as a workflow artifact, as Kanso's own distribution step does, so no prerelease clutters the release list and no job needs write access. The GHCR image job arrives with `mamori-review` in 2.7.0.
+- **Prereleases are CI artifacts.** Each push to `main` builds a uniquely versioned skill tarball, agent included, as a workflow artifact, as Kanso's own distribution step does, so no prerelease clutters the release list and no job needs write access. The GHCR image job arrives with `mamori-review` in 2.7.0.
 
 ## Kanso and a shell-based host tool
 
@@ -50,7 +50,8 @@ skills/mamori/                       the skill; new references link from SKILL.m
                                      named volumes bound into the folder) and the private compose.override.yaml
     stack/units/                     mamori-agent.service, timers, loop@.service, maintenance drop-ins
 agent/                               uv project, dev tooling only (pytest, pytest-bdd, hypothesis, ruff, mypy)
-  src/mamori_agent/
+skills/mamori/agent/                 the agent ships inside the skill, so a skill install carries it to the host
+  mamori_agent/
     api.py          stdlib ThreadingHTTPServer on AF_UNIX, /v1/*
     config.py       YAML -> frozen dataclasses, unknown keys rejected, file mode checked
     lock.py         flock shared/exclusive, non-blocking
@@ -63,7 +64,7 @@ agent/                               uv project, dev tooling only (pytest, pytes
     evidence.py     v1 payloads, digest state, post with retry (status.sh rules)
     collectors/     2.8.0: patching, restic, uptime_kuma, wazuh_alerts, reports
     prefill/        2.9.0: CISO Assistant client (pinned CA), plan/apply
-  tests/features/*.feature + steps
+agent/tests/features/*.feature + steps
 review/                              mamori-review: Dockerfile, stdlib HTTP on a Unix socket, anthropic SDK
   prompts/review-v1.md, summary-v1.md
 contracts/evidence-v1.schema.json, contracts/examples/*.json
@@ -397,8 +398,8 @@ Add a `Makefile`. The targets call the tools the quality workflow already pins.
 **CI:**
 
 - Quality runs on every push and pull request, including `make e2e`.
-- On every push to `main`, a prerelease job reuses Kanso's version step. It takes the highest Conventional Commits bump since the last stable tag and builds `X.Y.Z-pre.<run>`: an agent tarball with its SHA-256, kept as a workflow artifact. From 2.7.0 it also publishes the `mamori-review` image to GHCR (permission `packages: write` on that job only).
-- A stable release attaches the agent tarball and its SHA-256 to the GitHub release.
+- On every push to `main`, a prerelease job reuses Kanso's version step. It takes the highest Conventional Commits bump since the last stable tag and builds `X.Y.Z-pre.<run>`: the skill tarball, agent included, with its SHA-256, kept as a workflow artifact. From 2.7.0 it also publishes the `mamori-review` image to GHCR (permission `packages: write` on that job only).
+- A stable release attaches the skill tarball and its SHA-256 to the GitHub release.
 - Stable releases stay tag-driven (`vX.Y.Z`), with the manifests bumped together as CONTRIBUTING describes.
 
 ## Migrating a hand-built host without data loss

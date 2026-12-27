@@ -72,3 +72,10 @@ test("the status report carries the package version", () => {
     new RegExp(`^readonly VERSION=${pkg.version.replaceAll(".", "\\.")}$`, "m"),
   );
 });
+
+test("the agent carries the package version", () => {
+  assert.match(
+    read("skills/mamori/agent/mamori_agent/__init__.py"),
+    new RegExp(`^VERSION = "${pkg.version.replaceAll(".", "\\.")}"$`, "m"),
+  );
+});
