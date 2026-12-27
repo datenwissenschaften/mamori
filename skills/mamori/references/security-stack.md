@@ -38,3 +38,22 @@ When the volume is not mounted, its mountpoint is an empty folder on the root di
 - A mount check: Docker is ordered after the mount (ordering only, so other containers still start when Tang is down), Mamori's units have `RequiresMountsFor=`, and the agent refuses a job whose folder is not mounted. `secure-volume.sh check <mountpoint>` fails when a mountpoint is neither mounted nor immutable.
 
 Check a real boot on a VM or a Raspberry Pi before relying on it: CI proves the loop unit, the Clevis unlock and the immutable mountpoint, not the boot order of a real machine.
+
+## Stacks
+
+`install.sh <wazuh|ciso-assistant|greenbone|trivy> <stack-root>` puts one stack into `<stack-root>/<stack>` on the mounted volume, and refuses a stack root that is not mounted:
+
+- `compose.base.yaml` is upstream's file at a pinned version, checked by SHA-256 (Wazuh's single-node release archive, CISO Assistant's release tag, Greenbone's published file), or Mamori's own for Trivy. A changed or tampered upstream file fails the install.
+- `compose.mamori.yaml` is generated: every service pinned by digest (`image:tag@sha256:…`, `pull_policy: missing`), and on a fresh install every named volume bound into `data/`, so nothing lands in `/var/lib/docker` on the root disk. Services behind a profile stay opt-in and unpinned.
+- `compose.host.yaml` is the host's own, private file: ports bound to an address, limits, hostnames. Mamori never writes it. It is not called `compose.override.yaml`, which Compose would also load with a hand-built `docker-compose.yml` during an adoption.
+- Run a stack with `docker compose -f compose.base.yaml -f compose.mamori.yaml -f compose.host.yaml up -d`, or set `COMPOSE_FILE=compose.base.yaml:compose.mamori.yaml:compose.host.yaml` in the shell.
+
+A fresh install pulls the images and starts nothing. Before the first start:
+
+- **Wazuh:** the installer sets `vm.max_map_count` and creates the certificates with upstream's generator. Change the default passwords of the indexer and API users as [Wazuh's Docker guide](https://documentation.wazuh.com/current/deployment-options/docker/wazuh-container.html) describes, before the stack is reachable.
+- **CISO Assistant:** set `CISO_ASSISTANT_URL` and `ALLOWED_HOSTS` in `compose.host.yaml`, start it and create the first superuser with `docker compose … exec backend poetry run python manage.py createsuperuser`.
+- **Greenbone:** the agent starts and stops it for each scan; it needs no start of its own. Its first feed load takes hours.
+
+### Adopting a stack built by hand
+
+`install.sh <stack> <stack-root> adopt` takes over a stack that runs from its own compose files in `<stack-root>/<stack>`. It finds the project from the running containers, pins the images they run, renders the old and the new configuration and compares them. While they differ it fails and names the differing paths, never their values. Move those settings into `compose.host.yaml` and run it again until it passes. Adopt never starts or stops a container and leaves the old files in place; switch to the new files at the next restart.

@@ -47,7 +47,8 @@ skills/mamori/                       the skill; new references link from SKILL.m
     stack/compose/<stack>/           where the base comes from (upstream URL and SHA-256, or Mamori's own file)
                                      and the pinned images (tag@sha256); on the host the stack folder holds
                                      compose.base.yaml, the generated compose.mamori.yaml (pins, pull policy,
-                                     named volumes bound into the folder) and the private compose.override.yaml
+                                     named volumes bound into the folder) and the private compose.host.yaml (not compose.override.yaml, which Compose
+                                     would also load next to a hand-built docker-compose.yml)
     stack/units/                     mamori-agent.service, timers, loop@.service, maintenance drop-ins
 agent/                               uv project, dev tooling only (pytest, pytest-bdd, hypothesis, ruff, mypy)
 skills/mamori/agent/                 the agent ships inside the skill, so a skill install carries it to the host
@@ -411,7 +412,7 @@ The host-specific runbook stays in the owner's private repository. The generic r
    - counts recorded: Wazuh index documents and agents, CISO Assistant objects per type, Greenbone reports, report files and their hashes.
 2. **Adopt, never reinstall:**
    - `secure-volume.sh adopt` finds the existing LUKS label and Clevis binding, prints the crypttab/fstab difference, and writes only what is missing. It never formats.
-   - `stack/install.sh … adopt` writes the pins from the running containers' `RepoDigests`, so the first "update" is a no-op. Host changes move into `compose.override.yaml`. Adopt starts and stops nothing and leaves the old compose files in place; it prints the difference between the old and the new rendered configuration and fails while there is one.
+   - `stack/install.sh … adopt` writes the pins from the running containers' `RepoDigests`, so the first "update" is a no-op. Host changes move into `compose.host.yaml`. Adopt starts and stops nothing and leaves the old compose files in place; it prints the difference between the old and the new rendered configuration and fails while there is one.
    - Acceptance: `docker compose config` from the old setup and from base plus override differ only in expected labels.
 3. **Replace one hand-made unit at a time.** Run the Mamori job next to the old one, compare the report folders for the same day, then disable the old unit. Keep its files for 30 days as the undo.
 4. **The agent starts in `mode: observe`** for at least one monthly cycle. Then `act` with `auto: patch` per stack.

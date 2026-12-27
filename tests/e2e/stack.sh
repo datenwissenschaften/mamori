@@ -54,7 +54,7 @@ grep -q '"name": "trivy-hand"' compose.mamori.yaml
 grep -q 'aquasec/trivy:0.77.0@sha256:' compose.mamori.yaml
 
 step "adopt refuses a stack that differs, and names the difference without its value"
-sed -i 's|^\(\s*\)image:|\1environment: {EXAMPLE_TOKEN: not-a-real-value}\n&|' docker-compose.yml
+sed -i 's|^\(\s*\)TRIVY_CACHE_DIR: /cache|&\n\1EXAMPLE_TOKEN: not-a-real-value|' docker-compose.yml
 docker compose -p trivy-hand -f docker-compose.yml create --force-recreate >/dev/null 2>&1
 if output="$(bash "${INSTALL}" trivy "${HAND}" adopt 2>&1)"; then
     echo "adopt should have failed" >&2

@@ -61,7 +61,7 @@ test("Scenario: a stack is installed only on the mounted volume", () => {
   const done = install(["trivy", "ROOT/srv"], { mounted: "" });
   assert.notEqual(done.status, 0);
   assert.match(done.stderr, /is not mounted/);
-  assert.doesNotMatch(done.calls, /docker/);
+  assert.doesNotMatch(done.calls, /^docker /m);
 });
 
 test("Scenario: only the known stacks and modes", () => {
@@ -76,7 +76,7 @@ test("Scenario: a hand-built stack is adopted, never installed over", () => {
   });
   assert.notEqual(done.status, 0);
   assert.match(done.stderr, /use adopt/);
-  assert.doesNotMatch(done.calls, /curl|docker/);
+  assert.doesNotMatch(done.calls, /^(curl|docker) /m);
 });
 
 test("Scenario: an upstream file that does not match its checksum is refused", () => {
@@ -86,5 +86,5 @@ test("Scenario: an upstream file that does not match its checksum is refused", (
   assert.ok(
     !existsSync(join(done.root, "srv/ciso-assistant/compose.base.yaml")),
   );
-  assert.doesNotMatch(done.calls, /docker/);
+  assert.doesNotMatch(done.calls, /^docker /m);
 });

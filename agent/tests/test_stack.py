@@ -35,16 +35,18 @@ def names(text: str) -> list[str]:
 
 
 def run(*args: str, stdin: str = "") -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, "-I", str(COMPOSE), *args], input=stdin, capture_output=True, text=True,
-                          check=False)  # fmt: skip
+    command = [sys.executable, "-I", str(COMPOSE), *args]
+    return subprocess.run(command, input=stdin, capture_output=True, text=True, check=False)
 
 
 @given(parsers.parse('a base with the services "{services}" and the named volume "{volume}"'))
 def base(world: World, services: str, volume: str) -> None:
     world.base = {
         "name": "example",
-        "services": {name: {"image": f"example/{name}:latest", "volumes": [{"type": "volume", "source": volume}]}
-                     for name in names(services)},  # fmt: skip
+        "services": {
+            name: {"image": f"example/{name}:latest", "volumes": [{"type": "volume", "source": volume}]}
+            for name in names(services)
+        },
         "volumes": {volume: {"name": f"example_{volume}"}},
     }
 
@@ -63,7 +65,8 @@ def overlay(world: World, kind: str) -> None:
 def written(world: World) -> dict[str, Any]:
     assert world.done is not None
     assert world.done.returncode == 0, world.done.stderr
-    found: dict[str, Any] = json.loads("\n".join(l for l in world.done.stdout.split("\n") if not l.startswith("#")))
+    lines = [line for line in world.done.stdout.split("\n") if not line.startswith("#")]
+    found: dict[str, Any] = json.loads("\n".join(lines))
     return found
 
 
