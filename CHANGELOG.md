@@ -4,6 +4,11 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+### Added
+
+- A `Makefile`: `make check` runs what CI runs, and `make push` pushes only after `make scan-secrets` found no secret in the outgoing commits with gitleaks 8.30.1. A missing scanner or another version blocks the push like a finding.
+- Every push to `main` builds a prerelease tarball of the skill, `mamori-X.Y.Z-pre.<run>.tar.gz` with its SHA-256, as a workflow artifact.
+
 ## [2.5.0] - 2026-12-27
 
 ### Added

@@ -17,17 +17,14 @@ Scripts stay small and idempotent, start with `set -euo pipefail`, and take ever
 
 ## Checks
 
-Run what the [quality workflow](.github/workflows/quality.yml) runs before you open a pull request:
+Run what the [quality workflow](.github/workflows/quality.yml) runs before you open a pull request, and push through the Makefile, which scans the outgoing commits for secrets first:
 
 ```bash
-npx --yes prettier@3.8.1 --check '**/*.md' '.github/**/*.yml' '.github/plugin/*.json' '.agents/plugins/*.json' '.claude-plugin/*.json' '.codex-plugin/*.json' package.json 'tests/*.mjs'
-uvx --python 3.13 --from 'git+https://github.com/agentskills/agentskills.git@83021e2be457a9b6679148719c1f6074f0ad975e#subdirectory=skills-ref' skills-ref validate skills/mamori
-shellcheck --severity=warning skills/mamori/scripts/*.sh skills/mamori/scripts/nameserver/*.sh
-node --test tests/*.test.mjs
-gitleaks dir --redact .
+make check
+make push
 ```
 
-The script tests need bash, awk, and python3, so run them on Linux or in WSL.
+`make check` needs node, uv, shellcheck and gitleaks 8.30.1 (`GITLEAKS=<path>` when it is not on the PATH). The script tests need bash, awk, and python3, so run them on Linux or in WSL.
 
 ## Releases
 

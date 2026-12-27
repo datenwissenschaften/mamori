@@ -27,10 +27,8 @@ jobs:
           package-manager-cache: false
       - name: Validate format, skill metadata and scripts
         run: |
-          npx --yes prettier@3.8.1 --check '**/*.md' '.github/**/*.yml' '.github/plugin/*.json' '.agents/plugins/*.json' '.claude-plugin/*.json' '.codex-plugin/*.json' package.json 'tests/*.mjs'
-          uvx --python 3.13 --from 'git+https://github.com/agentskills/agentskills.git@83021e2be457a9b6679148719c1f6074f0ad975e#subdirectory=skills-ref' skills-ref validate skills/mamori
-          shellcheck --severity=warning skills/mamori/scripts/*.sh skills/mamori/scripts/nameserver/*.sh
-          node --test tests/*.test.mjs
+          make lint
+          make test
       - name: Verify secrets
         shell: bash
         run: |
@@ -43,4 +41,32 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
           cd "$GITHUB_WORKSPACE"
           "$tools/gitleaks" git --redact --log-opts=--all
-          "$tools/gitleaks" dir --redact .
+          make secrets GITLEAKS="$tools/gitleaks"
+      # Kanso's version step: the highest Conventional Commits bump since the last stable tag, as X.Y.Z-pre.<run>.
+      - name: Build the prerelease
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          release="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*')"
+          [[ "$release" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          IFS=. read -r major minor patch <<< "${release#v}"
+          subjects="$(git log --format=%s "$release..HEAD")"
+          messages="$(git log --format=%b "$release..HEAD")"
+          if grep -Eq '^[[:alnum:]_-]+(\([^)]*\))?!:' <<< "$subjects" ||
+             grep -Eq '^BREAKING[ -]CHANGE:' <<< "$messages"; then
+            version="$((major + 1)).0.0"
+          elif grep -Eq '^feat(\([^)]*\))?:' <<< "$subjects"; then
+            version="$major.$((minor + 1)).0"
+          elif [[ -n "$subjects" ]]; then
+            version="$major.$minor.$((patch + 1))"
+          else
+            version="${release#v}"
+          fi
+          make dist VERSION="$version-pre.$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: mamori-prerelease
+          path: dist/mamori-*
+          if-no-files-found: error
+          retention-days: 30
