@@ -31,6 +31,7 @@ clean_up() {
     rm -rf "${FRESH}" "${HAND}"
 }
 trap clean_up EXIT
+trap 'echo "failed at line ${LINENO}" >&2' ERR
 
 step "install refuses a folder that is not mounted"
 mkdir -p "${FRESH}" "${HAND}"

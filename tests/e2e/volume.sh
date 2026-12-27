@@ -44,6 +44,7 @@ clean_up() {
     systemctl daemon-reload
 }
 trap clean_up EXIT
+trap 'echo "failed at line ${LINENO}" >&2' ERR
 
 step "a local Tang server"
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q tang >/dev/null

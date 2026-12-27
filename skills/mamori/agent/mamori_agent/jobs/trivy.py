@@ -16,6 +16,17 @@ SAFE = re.compile(r"[^A-Za-z0-9._-]")
 IMAGE_TIMEOUT = 3600
 
 
+def image_name(row: str) -> str:
+    """repository:tag, or repository@digest for an image pulled by digest only (docker lists its tag as <none>,
+    and every image Mamori pins is one); a dangling image has neither and is skipped."""
+    repository, tag, digest = (row.split() + ["<none>"] * 3)[:3]
+    if repository == "<none>":
+        return ""
+    if tag != "<none>":
+        return f"{repository}:{tag}"
+    return f"{repository}@{digest}" if digest.startswith("sha256:") else ""
+
+
 class Trivy:
     def __init__(self, run: Shell = shell, today: Callable[[], date] = date.today) -> None:
         self.shell = run
@@ -23,8 +34,8 @@ class Trivy:
 
     def run(self, context: Context) -> Outcome:
         stack = compose(context.config, "trivy")
-        listed = self.shell(["docker", "images", "--format", "{{.Repository}}:{{.Tag}}"])
-        images = sorted({line for line in listed.split() if "<none>" not in line})
+        listed = self.shell(["docker", "images", "--digests", "--format", "{{.Repository}} {{.Tag}} {{.Digest}}"])
+        images = sorted({name for row in listed.splitlines() if (name := image_name(row))})
         scan = Path(context.config.stack_root) / "trivy" / "scan"
         scan.mkdir(parents=True, exist_ok=True)
         folder = report_folder(context.config, "trivy", self.today())
