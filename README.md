@@ -30,6 +30,11 @@ CrowdSec itself is covered by the official [CrowdSec skill](https://github.com/c
 - **Every server reports its baseline.** Every 6 hours `status.sh` writes updates, pending reboots, firewall, CrowdSec, fail2ban and sshd to a JSON file, and posts it to an evidence API only when its owner configures one.
 - **A security stack on an encrypted volume.** `stack/secure-volume.sh` creates a LUKS2 volume, on a disk or a file container, that unlocks through Tang at boot and keeps its bare mountpoint immutable. `stack/install.sh` installs Wazuh, CISO Assistant, Greenbone and Trivy from upstream's checksummed compose files with every image pinned by digest, or adopts a stack built by hand without a restart. The Mamori agent runs the scans (Trivy, nmap with nuclei, Greenbone) behind a root-only API, under a maintenance lock that apt and the guarded reboot respect.
 
+## Design principles
+
+- **The smallest tool that meets the need.** Mamori prefers what already runs on the machine or in the fleet, and adds a program only when nothing there does the job.
+- **Heavy components need a written reason.** A database, a JVM, a feed that syncs for hours or a service that needs gigabytes of memory comes with the need it serves and why nothing lighter meets it, in [the plan](docs/stack-and-agent-plan.md#decisions). Greenbone did not pass this test and left in 3.0.0.
+
 ## Try it
 
 Give your agent a real fleet problem.
