@@ -43,9 +43,11 @@ skills/mamori/                       the skill; new references link from SKILL.m
   references/security-stack.md, agent.md, evidence.md, isms.md
   scripts/                           harden.sh, setup.sh, slim.sh, status.sh unchanged
     stack/secure-volume.sh           LUKS2 + Clevis/Tang, on a disk or a file container (loop unit)
-    stack/install.sh                 <stack> <root>: compose base + pin file + units, adopts existing installs
-    stack/compose/<stack>/compose.yaml   upstream-based, images as ${X_IMAGE} (tag@sha256), host overrides
-                                         in compose.override.yaml (private, on the host)
+    stack/install.sh                 <stack> <root> [adopt]: compose base + pins + data folders, adopts existing installs
+    stack/compose/<stack>/           where the base comes from (upstream URL and SHA-256, or Mamori's own file)
+                                     and the pinned images (tag@sha256); on the host the stack folder holds
+                                     compose.base.yaml, the generated compose.mamori.yaml (pins, pull policy,
+                                     named volumes bound into the folder) and the private compose.override.yaml
     stack/units/                     mamori-agent.service, timers, loop@.service, maintenance drop-ins
 agent/                               uv project, dev tooling only (pytest, pytest-bdd, hypothesis, ruff, mypy)
   src/mamori_agent/
@@ -70,7 +72,7 @@ examples/agent.example.yaml, register.example.yaml
 Makefile
 ```
 
-**Runtime on a stack host.** `mamori-agent.service` runs as root under `ProtectSystem=strict`, with `ReadWritePaths` limited to `/var/lib/mamori`, `/run/mamori`, the stack root and the restic repository, plus `ProtectHome`, `PrivateTmp`, and secrets through `LoadCredential=`. The `mamori-review` container runs next to it; the two talk over `/run/mamori/review/review.sock`.
+**Runtime on a stack host.** `mamori-agent.service` runs as root under `ProtectSystem=full`, `PrivateTmp` and `NoNewPrivileges`, like `mamori-status.service`. A stricter sandbox would break the pause hooks, which drive Dokku and its files under `/home` and `/var/lib`. It reads its secrets from the root-only `/etc/mamori/secrets/` and refuses a file that is not mode 600. The `mamori-review` container runs next to it; the two talk over `/run/mamori/review/review.sock`.
 
 **Scan reports** keep one layout: `<reports>/<category>/<YYYY-MM-DD>/summary.md` plus `<category>.json`. Collectors post them.
 
@@ -78,7 +80,7 @@ Makefile
 
 - **Exclusive** (non-blocking; a busy lock means wait or defer): stack updates, guarded reboots.
 - **Shared:** scan jobs and the host's backup units (`ExecStart=flock --shared <lock> …`).
-- **apt:** a drop-in on `apt-daily-upgrade.service` adds `ExecCondition=flock --nonblock --shared <lock> true`. A busy lock skips the run with `exec-condition`, which `status.sh` already reports as skipped rather than failed.
+- **apt:** a drop-in on `apt-daily-upgrade.service` adds an `ExecCondition` that takes the lock exclusively without waiting and lets it go at once, so apt starts only while no scan, backup, update or reboot holds it. A busy lock skips the run with `exec-condition`, which `status.sh` already reports as skipped rather than failed.
 - **Guarded reboot:** an opt-in `mamori-reboot.timer` at the machine's reboot time. It takes the lock exclusively, checks whether a reboot is needed using `status.sh`'s `reboot_needed` (sourced, not copied), and records itself in `/etc/mamori/reboot-guard`, which `status.sh` already reads. When enabled, unattended-upgrades' own automatic reboot is turned off in a local apt file that sorts after `52mamori-reboot`.
 - **Narrowing the race:** the agent also refuses to start an update while dpkg's frontend lock or `apt-daily-upgrade.service` is active. That closes the gap between apt's check and its start.
 
@@ -271,7 +273,7 @@ jobs:
     }
 ```
 
-- **Secrets** are root-only files under `/etc/mamori/secrets/`. They are filled from the vault through a pipe (`… | ssh <alias> "sudo sh -c 'umask 077 && cat >/etc/mamori/secrets/<name>'"`, never `install /dev/stdin`) and reach the agent via `LoadCredential=`.
+- **Secrets** are root-only files under `/etc/mamori/secrets/`. They are filled from the vault through a pipe (`… | ssh <alias> "sudo sh -c 'umask 077 && cat >/etc/mamori/secrets/<name>'"`, never `install /dev/stdin`) and the agent reads them there.
   - The review container gets its key as a read-only secret file. Use a dedicated Anthropic workspace for it, with a spend limit.
   - CISO Assistant and Wazuh health checks use read-only accounts. Prefill alone uses a writer account.
 - **Private files never live in the repo:** host configs, the prefill register, compose overrides and scan targets. Their source of truth is the owner's private infrastructure repository. The public repo has `examples/*.example.yaml` only.
@@ -408,7 +410,7 @@ The host-specific runbook stays in the owner's private repository. The generic r
    - counts recorded: Wazuh index documents and agents, CISO Assistant objects per type, Greenbone reports, report files and their hashes.
 2. **Adopt, never reinstall:**
    - `secure-volume.sh adopt` finds the existing LUKS label and Clevis binding, prints the crypttab/fstab difference, and writes only what is missing. It never formats.
-   - `stack/install.sh … adopt` writes pin files from the running containers' `RepoDigests`, so the first "update" is a no-op. Host changes move into `compose.override.yaml`.
+   - `stack/install.sh … adopt` writes the pins from the running containers' `RepoDigests`, so the first "update" is a no-op. Host changes move into `compose.override.yaml`. Adopt starts and stops nothing and leaves the old compose files in place; it prints the difference between the old and the new rendered configuration and fails while there is one.
    - Acceptance: `docker compose config` from the old setup and from base plus override differ only in expected labels.
 3. **Replace one hand-made unit at a time.** Run the Mamori job next to the old one, compare the report folders for the same day, then disable the old unit. Keep its files for 30 days as the undo.
 4. **The agent starts in `mode: observe`** for at least one monthly cycle. Then `act` with `auto: patch` per stack.
