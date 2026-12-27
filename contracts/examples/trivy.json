@@ -1,0 +1,22 @@
+{
+  "category": "trivy",
+  "date": "2026-12-20",
+  "counts": {
+    "critical": 0,
+    "high": 2,
+    "medium": 5,
+    "low": 9
+  },
+  "targets": [
+    {
+      "name": "registry.example.com/app:1.2.3",
+      "counts": {
+        "critical": 0,
+        "high": 2,
+        "medium": 5,
+        "low": 9
+      }
+    }
+  ],
+  "summary": "# trivy image scan (2026-12-20)\n"
+}

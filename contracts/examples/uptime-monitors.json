@@ -1,0 +1,23 @@
+{
+  "category": "uptime-monitors",
+  "date": "2026-12-20",
+  "summary": "",
+  "facts": {
+    "monitors": [
+      {
+        "name": "Website",
+        "domain": "www.example.com",
+        "status": "up",
+        "day_percent": 100.0,
+        "month_percent": 99.95
+      },
+      {
+        "name": "Mail",
+        "domain": null,
+        "status": "down",
+        "day_percent": 87.5,
+        "month_percent": 98.1
+      }
+    ]
+  }
+}

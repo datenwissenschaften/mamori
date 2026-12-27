@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/datenwissenschaften/mamori/contracts/evidence-v1.schema.json",
+  "title": "Mamori evidence payload, contract v1",
+  "description": "The body Mamori posts to an evidence API. Frozen: additions that need no receiver change are new evidence categories only. See docs/evidence-api.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["category", "date"],
+  "properties": {
+    "category": { "$ref": "#/$defs/name" },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "host": { "$ref": "#/$defs/name" },
+    "counts": { "$ref": "#/$defs/counts" },
+    "targets": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "counts": { "$ref": "#/$defs/counts" }
+        }
+      }
+    },
+    "summary": { "type": "string", "maxLength": 200000 },
+    "facts": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "category": { "const": "uptime-monitors" } },
+        "required": ["category"]
+      },
+      "then": {
+        "required": ["facts"],
+        "properties": { "facts": { "$ref": "#/$defs/monitors" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "category": { "const": "wazuh-alerts" } },
+        "required": ["category"]
+      },
+      "then": {
+        "required": ["facts"],
+        "properties": { "facts": { "$ref": "#/$defs/wazuhAlerts" } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "category": { "enum": ["uptime-monitors", "wazuh-alerts"] }
+        },
+        "required": ["category"]
+      },
+      "else": { "not": { "required": ["facts"] } }
+    }
+  ],
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+    "count": { "type": "integer", "minimum": 0 },
+    "key": { "type": "string", "maxLength": 64 },
+    "counts": {
+      "type": "object",
+      "maxProperties": 20,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/count" }
+    },
+    "byKey": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": { "$ref": "#/$defs/count" }
+    },
+    "monitors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["monitors"],
+      "properties": {
+        "monitors": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "status", "day_percent", "month_percent"],
+            "properties": {
+              "name": { "type": "string", "maxLength": 200 },
+              "domain": { "type": ["string", "null"], "maxLength": 200 },
+              "status": { "type": "string", "maxLength": 16 },
+              "day_percent": { "type": "number" },
+              "month_percent": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "description", "level", "count"],
+      "properties": {
+        "id": { "type": "string", "maxLength": 16 },
+        "description": { "type": "string", "maxLength": 300 },
+        "level": { "$ref": "#/$defs/count" },
+        "count": { "$ref": "#/$defs/count" },
+        "agents": { "$ref": "#/$defs/byKey", "maxProperties": 100 }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "maxItems": 10,
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "wazuhAlerts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["since", "total", "by_level", "by_agent", "rules"],
+      "properties": {
+        "since": { "type": "string", "maxLength": 40 },
+        "total": { "$ref": "#/$defs/count" },
+        "events": { "$ref": "#/$defs/count" },
+        "by_level": { "$ref": "#/$defs/byKey", "maxProperties": 16 },
+        "by_agent": { "$ref": "#/$defs/byKey", "maxProperties": 100 },
+        "rules": { "$ref": "#/$defs/rules" },
+        "per_agent": {
+          "type": "object",
+          "maxProperties": 20,
+          "propertyNames": { "$ref": "#/$defs/key" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["total", "by_level", "rules"],
+            "properties": {
+              "total": { "$ref": "#/$defs/count" },
+              "by_level": { "$ref": "#/$defs/byKey", "maxProperties": 16 },
+              "rules": { "$ref": "#/$defs/rules" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

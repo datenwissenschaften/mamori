@@ -1,0 +1,46 @@
+{
+  "category": "wazuh-alerts",
+  "date": "2026-12-20",
+  "summary": "",
+  "facts": {
+    "since": "2026-12-19T10:00:00+00:00",
+    "total": 3,
+    "events": 120,
+    "by_level": {
+      "10": 3
+    },
+    "by_agent": {
+      "host-a": 3
+    },
+    "rules": [
+      {
+        "id": "5710",
+        "description": "sshd: Attempt to login using a non-existent user",
+        "level": 10,
+        "count": 3,
+        "agents": {
+          "host-a": 3
+        }
+      }
+    ],
+    "per_agent": {
+      "host-a": {
+        "total": 3,
+        "by_level": {
+          "10": 3
+        },
+        "rules": [
+          {
+            "id": "5710",
+            "description": "sshd: Attempt to login using a non-existent user",
+            "level": 10,
+            "count": 3,
+            "agents": {
+              "host-a": 3
+            }
+          }
+        ]
+      }
+    }
+  }
+}

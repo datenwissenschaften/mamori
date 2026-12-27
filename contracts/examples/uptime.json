@@ -1,0 +1,10 @@
+{
+  "category": "uptime",
+  "date": "2026-12-20",
+  "counts": {
+    "monitors": 3,
+    "up": 2,
+    "down": 1
+  },
+  "summary": "3 monitors: 2 up, 1 down.\n"
+}

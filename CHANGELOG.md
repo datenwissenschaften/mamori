@@ -10,6 +10,7 @@ All notable changes to the Mamori skill are documented here. The format follows 
 - Every push to `main` builds a prerelease tarball of the skill, `mamori-X.Y.Z-pre.<run>.tar.gz` with its SHA-256, as a workflow artifact.
 - `stack/maintenance.sh` installs a host-wide maintenance lock, `/run/mamori/maintenance.lock`: scans and backups hold it shared, updates and reboots exclusively, and apt's upgrade run is skipped while anyone holds it. `--reboot-at=HH:MM` replaces unattended-upgrades' reboot with `mamori-reboot.timer`, which waits up to 3 hours for the lock and reboots only when a reboot is needed and apt is not running. See [security stack](skills/mamori/references/security-stack.md).
 - `stack/secure-volume.sh` creates a LUKS2 data volume that unlocks at boot through Tang (Clevis, thumbprint checked), on a disk or a file container attached by `mamori-loop@<name>.service`, with the recovery passphrase piped in on stdin. It refuses a device or file that already holds data, adopts a volume set up by hand without formatting it, and makes the bare mountpoint immutable so no container writes to the root disk while the volume is not mounted.
+- The evidence API contract v1, [docs/evidence-api.md](docs/evidence-api.md), with its JSON schema and one conformance fixture per category in [contracts](contracts). The status report's payload meets it unchanged.
 
 ## [2.5.0] - 2026-12-27
 

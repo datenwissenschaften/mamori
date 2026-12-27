@@ -1,0 +1,9 @@
+{
+  "category": "wazuh",
+  "date": "2026-12-20",
+  "counts": {
+    "alerts": 3,
+    "events": 120
+  },
+  "summary": "Wazuh wrote **120 alerts** in the 24 hours since 2026-12-19T10:00:00+00:00, 3 of them at level 7 and above.\n"
+}
