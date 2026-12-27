@@ -5,7 +5,7 @@ GITLEAKS_VERSION := 8.30.1
 GIT ?= git
 PRETTIER := npx --yes prettier@3.8.1
 SKILLS_REF := uvx --python 3.13 --from 'git+https://github.com/agentskills/agentskills.git@83021e2be457a9b6679148719c1f6074f0ad975e\#subdirectory=skills-ref' skills-ref
-FORMATTED := '**/*.md' '.github/**/*.yml' '.github/plugin/*.json' '.agents/plugins/*.json' '.claude-plugin/*.json' '.codex-plugin/*.json' package.json 'tests/*.mjs'
+FORMATTED := '**/*.md' '.github/**/*.yml' '.github/plugin/*.json' '.agents/plugins/*.json' '.claude-plugin/*.json' '.codex-plugin/*.json' package.json 'tests/*.mjs' 'contracts/**/*.json'
 VERSION ?= $(shell node -p 'require("./package.json").version')
 
 .PHONY: check lint test e2e format scanner secrets scan-secrets push dist

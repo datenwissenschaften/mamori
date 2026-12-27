@@ -39,6 +39,7 @@ test("Scenario: a payload that breaks the contract is rejected", () => {
 
 test("Scenario: every category the contract names has a fixture", () => {
   const documented = readFileSync(new URL("docs/evidence-api.md", ROOT), "utf8")
+    .split("## Categories")[1]
     .split("\n")
     .filter((line) => /^\| `/.test(line))
     .flatMap((line) =>

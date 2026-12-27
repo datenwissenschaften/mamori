@@ -1,0 +1,9 @@
+{
+  "category": "backup-register",
+  "date": "2026-12-19",
+  "counts": {
+    "last_run_failed": 1,
+    "restore_test_ok": 1
+  },
+  "summary": "Last successful snapshot 2026-12-19; today's run failed.\n"
+}

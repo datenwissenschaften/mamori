@@ -1,0 +1,16 @@
+{
+  "category": "nuclei",
+  "date": "2026-12-20",
+  "counts": {
+    "info": 2
+  },
+  "targets": [
+    {
+      "name": "198.51.100.7:443",
+      "counts": {
+        "info": 2
+      }
+    }
+  ],
+  "summary": "# nuclei (2026-12-20)\n"
+}

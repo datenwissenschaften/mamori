@@ -284,6 +284,28 @@ test("the report is posted as evidence with the token kept out of the arguments"
   assert.ok(Object.keys(posted.counts).length <= 20);
   const json = posted.summary.match(/```json\n([\s\S]*?)\n```/)[1];
   assert.deepEqual(JSON.parse(json), found);
+  const payload = join(
+    mkdtempSync(join(tmpdir(), "mamori-payload-")),
+    "payload.json",
+  );
+  writeFileSync(payload, JSON.stringify(posted));
+  const schema = new URL(
+    "../contracts/evidence-v1.schema.json",
+    import.meta.url,
+  ).pathname;
+  const checked = spawnSync(
+    "uvx",
+    [
+      "--from",
+      "check-jsonschema==0.39.0",
+      "check-jsonschema",
+      "--schemafile",
+      schema,
+      payload,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
 });
 
 test("a post that times out or is refused is retried 3 times, 20 seconds apart", () => {
