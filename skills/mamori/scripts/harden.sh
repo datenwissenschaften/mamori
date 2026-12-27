@@ -38,9 +38,17 @@ labels:
   type: nginx"
 readonly SSHD_DROP_IN=/etc/ssh/sshd_config.d/00-mamori.conf
 # sshd keeps the first value it reads, so this drop-in must sort before every other one.
+# The keepalive drops a client only after 10 minutes without an answer, so long sessions stay (CIS wants both > 0).
 readonly SSHD_RULES="PasswordAuthentication no
 KbdInteractiveAuthentication no
-PermitRootLogin no"
+PermitRootLogin no
+ClientAliveInterval 300
+ClientAliveCountMax 2
+LoginGraceTime 60
+MaxStartups 10:30:60
+MACs -umac-64@openssh.com,umac-64-etm@openssh.com,umac-128-etm@openssh.com"
+# CIS ranges of the effective keepalive, which a drop-in that sorts earlier could still set.
+readonly CLIENT_ALIVE_MAX=(900 3)
 # OpenSSH 9.8 and later penalise an address for failed and unauthenticated connections. The exemption has its own
 # drop-in that sorts first too, so a sshd that refuses it never takes the keys-only rules with it.
 readonly SSHD_PENALTY_EXEMPT=/etc/ssh/sshd_config.d/00-mamori-penalty-exempt.conf
@@ -77,21 +85,36 @@ net.ipv6.conf.all.accept_redirects = 0
 net.ipv6.conf.default.accept_redirects = 0
 net.ipv4.conf.all.send_redirects = 0
 net.ipv4.conf.default.send_redirects = 0
+net.ipv4.conf.all.secure_redirects = 0
+net.ipv4.conf.default.secure_redirects = 0
 net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.default.accept_source_route = 0
 net.ipv6.conf.all.accept_source_route = 0
+net.ipv6.conf.default.accept_source_route = 0
 net.ipv4.conf.all.log_martians = 1
+net.ipv4.conf.default.log_martians = 1
 net.ipv4.icmp_echo_ignore_broadcasts = 1
 net.ipv4.tcp_syncookies = 1"
+readonly MODULES=/etc/modprobe.d/90-mamori.conf
+# Network protocols nothing on a server uses; userspace SCTP (WebRTC) needs no kernel module.
+readonly UNUSED_MODULES=(dccp tipc rds sctp)
+readonly LIMITS=/etc/security/limits.d/90-mamori.conf
+readonly LIMITS_RULES="* hard core 0"
 readonly STATUS_SCRIPT=/usr/local/lib/mamori/status.sh
 readonly STATUS_SERVICE=/etc/systemd/system/mamori-status.service
 readonly STATUS_SERVICE_UNIT="[Unit]
 Description=Mamori status report
 After=network-online.target
 Wants=network-online.target
+# A failed post (the API timed out) runs again after 5 minutes, at most 3 times an hour.
+StartLimitIntervalSec=1h
+StartLimitBurst=4
 
 [Service]
 Type=oneshot
 ExecStart=${STATUS_SCRIPT}
+Restart=on-failure
+RestartSec=5min
 Nice=10
 ProtectSystem=full
 ProtectHome=read-only
@@ -282,8 +305,21 @@ configure_firewall() {
 }
 
 configure_kernel() {
+    local module
+    changed_file "${MODULES}" "$(for module in "${UNUSED_MODULES[@]}"; do
+        printf 'install %s /bin/false\nblacklist %s\n' "${module}" "${module}"
+    done)" || true
+    changed_file "${LIMITS}" "${LIMITS_RULES}" || true
     changed_file "${KERNEL}" "${KERNEL_RULES}" || return 0
     sysctl --system >/dev/null
+}
+
+# Only root reads sshd's and cron's configuration (CIS); both run as root. A mode change never makes a conffile prompt.
+restrict_files() {
+    local file
+    for file in /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf /etc/crontab /etc/cron.{hourly,daily,weekly,monthly,d}; do
+        [[ ! -e "${file}" ]] || chmod og-rwx "${file}"
+    done
 }
 
 configure_updates() {
@@ -321,6 +357,10 @@ verify() {
     config="$(sshd -T)"
     grep -x "passwordauthentication no" <<<"${config}" >/dev/null || die "sshd still accepts passwords"
     grep -x "permitrootlogin no" <<<"${config}" >/dev/null || die "sshd still lets root log in"
+    awk -v interval="${CLIENT_ALIVE_MAX[0]}" -v count="${CLIENT_ALIVE_MAX[1]}" '
+        $1 == "clientaliveinterval" { i = $2 } $1 == "clientalivecountmax" { c = $2 }
+        END { exit !(i > 0 && i <= interval && c > 0 && c <= count) }' <<<"${config}" ||
+        die "sshd's ClientAliveInterval and ClientAliveCountMax must be 1-${CLIENT_ALIVE_MAX[0]} and 1-${CLIENT_ALIVE_MAX[1]}: another drop-in sorts before ${SSHD_DROP_IN}"
     if [[ -e "${SSHD_PENALTY_EXEMPT}" ]]; then
         grep -xF "persourcepenaltyexemptlist $(IFS=,; echo "$*")" <<<"${config}" >/dev/null ||
             die "Another sshd drop-in sets the penalty exemption before ${SSHD_PENALTY_EXEMPT}"
@@ -355,6 +395,7 @@ main() {
     export DEBIAN_FRONTEND=noninteractive
     install_packages fail2ban python3-systemd ufw unattended-upgrades
     configure_sshd "$@"
+    restrict_files
     configure_firewall "${ports}" "$@"
     configure_kernel
     configure_updates "${reboot_time}"
