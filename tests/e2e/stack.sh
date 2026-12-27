@@ -20,6 +20,7 @@ fails() {
 }
 
 clean_up() {
+    cd /
     (cd "${HAND}/trivy" 2>/dev/null && docker compose -f docker-compose.yml down --volumes >/dev/null 2>&1) || true
     umount "${FRESH}" "${HAND}" 2>/dev/null || true
     rm -rf "${FRESH}" "${HAND}"
