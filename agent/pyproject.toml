@@ -28,7 +28,7 @@ src = ["../skills/mamori/agent", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "S", "SIM", "PL", "RUF"]
 # Exceptions are named for what happened (Busy, Refused), not with an Error suffix.
-# The XML comes from Mamori's own scanners and gvmd's root-only socket; expat limits entity expansion.
+# The XML comes from Mamori's own nmap runs and its peers' public port checks; expat limits entity expansion.
 ignore = ["S603", "PLR2004", "PLR0913", "N818", "S314"]
 
 [tool.ruff.lint.per-file-ignores]

@@ -13,7 +13,9 @@ readonly SOCKET=/run/mamori/agent.sock
 readonly MOUNT_DROP_IN="${UNITS}/mamori-job@.service.d/50-mamori-mount.conf"
 readonly PACKAGES=(python3 python3-yaml curl)
 readonly HEALTH_CHECKS=20
-readonly JOBS=(trivy netscan greenbone)
+readonly JOBS=(trivy netscan)
+# Timers of jobs a release removed (Greenbone in 3.0.0): stopped and deleted, so none starts a job that is gone.
+readonly RETIRED_TIMERS=(mamori-greenbone.timer)
 
 die() {
     echo "$*" >&2
@@ -57,6 +59,12 @@ main() {
     find "${TARGET}.new" -name __pycache__ -prune -exec rm -rf {} +
     rm -rf "${TARGET}"
     mv "${TARGET}.new" "${TARGET}"
+    for unit in "${RETIRED_TIMERS[@]}"; do
+        if [[ -e "${UNITS}/${unit}" ]]; then
+            systemctl disable --quiet --now "${unit}"
+            rm -f "${UNITS}/${unit}"
+        fi
+    done
     for unit in "${here}"/units/*; do
         changed_file "${UNITS}/${unit##*/}" "$(<"${unit}")" || true
     done
