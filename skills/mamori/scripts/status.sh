@@ -6,7 +6,7 @@
 # Usage: status.sh
 set -euo pipefail
 
-readonly VERSION=2.2.0
+readonly VERSION=2.3.0
 readonly STATUS=/var/lib/mamori/status.json
 readonly REPORT_ENV=/etc/mamori/report.env
 readonly OS_RELEASE=/etc/os-release
@@ -57,6 +57,16 @@ fail2ban_banned() {
         awk '/Currently banned:/ { banned += $NF } END { print banned + 0 }'
 }
 
+# "<failed> <skipped>" over the last run of every timer's service. A run its start condition skipped on purpose,
+# for example a prune while a deploy builds, ends with exec-condition, which is no failure.
+timer_runs() {
+    local services results
+    services="$(systemctl list-timers --all --no-legend --plain 2>/dev/null | awk '{ print $NF }')" || true
+    # shellcheck disable=SC2086 # one argument per service
+    [[ -z "${services}" ]] || results="$(systemctl show --property=Result --value ${services} 2>/dev/null)" || true
+    echo "$(grep -cvxE '(success|exec-condition)?' <<<"${results:-}" || true) $(grep -cx exec-condition <<<"${results:-}" || true)"
+}
+
 passwords_off() {
     local config
     # The whole output is read first, so a long sshd -T never breaks a pipe.
@@ -74,8 +84,9 @@ print(json.dumps({name: kinds[value[0]](value[2:]) for name, value in pairs}, in
 }
 
 collect() {
-    local config updates ufw
+    local config updates ufw timers
     config="$(apt-config dump 2>/dev/null)" || true
+    read -r -a timers <<<"$(timer_runs)"
     updates="$(apt list --upgradable 2>/dev/null | grep /)" || true
     ufw="$(ufw status numbered 2>/dev/null)" || true
     to_json \
@@ -96,7 +107,9 @@ collect() {
         "crowdsec_active=$(flag active crowdsec)" \
         "crowdsec_bouncer_active=$(flag active crowdsec-firewall-bouncer)" \
         "sshd_password_auth_off=$(flag passwords_off)" \
-        "reboot_time=s:$(reboot_time "${config}")"
+        "reboot_time=s:$(reboot_time "${config}")" \
+        "timers_failed=n:${timers[0]}" \
+        "timers_skipped=n:${timers[1]}"
 }
 
 # The evidence API's payload: every number and flag as a count, the whole report in the Markdown summary.
