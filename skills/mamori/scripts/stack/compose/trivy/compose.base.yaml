@@ -1,0 +1,17 @@
+# Mamori's base for Trivy. The agent runs it with `docker compose run --rm trivy …` and scans image archives it
+# saves to ./scan, so the container needs no Docker socket.
+services:
+  trivy:
+    image: docker.io/aquasec/trivy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    environment:
+      TRIVY_CACHE_DIR: /cache
+    volumes:
+      - cache:/cache
+      - ./scan:/scan:ro
+
+volumes:
+  cache:

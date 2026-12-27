@@ -36,4 +36,4 @@ ignore = ["S603", "PLR2004", "PLR0913", "N818"]
 [tool.mypy]
 strict = true
 mypy_path = "../skills/mamori/agent"
-files = ["../skills/mamori/agent/mamori_agent", "tests"]
+files = ["../skills/mamori/agent/mamori_agent", "../skills/mamori/scripts/stack/compose.py", "tests"]
