@@ -41,8 +41,16 @@ ufw() {
 }
 sshd() {
     case "$1" in
-    -t) echo "sshd -t" >>"\${CALLS}"; [[ "\${SSHD_VALID}" == yes ]] ;;
-    -T) printf 'passwordauthentication %s\\nkbdinteractiveauthentication no\\n' "\${PASSWORDS}"; seq 100000 ;;
+    -V) echo "OpenSSH_\${SSHD_VERSION} Ubuntu-3ubuntu13.20, OpenSSL 3.0.13 30 Jan 2024" >&2 ;;
+    -t)
+        echo "sshd -t" >>"\${CALLS}"
+        [[ "\${SSHD_VALID}" == yes ]] && { [[ ! -e "\${SSHD_PENALTY_EXEMPT}" ]] || [[ "\${PENALTY_VALID}" == yes ]]; }
+        ;;
+    -T)
+        printf 'passwordauthentication %s\\nkbdinteractiveauthentication no\\npermitrootlogin %s\\n' "\${PASSWORDS}" "\${ROOT_LOGIN}"
+        sed -n 's/^PerSourcePenaltyExemptList /persourcepenaltyexemptlist /p' "\${SSHD_PENALTY_EXEMPT}" 2>/dev/null
+        seq 100000
+        ;;
     esac
 }
 cscli() {
@@ -110,6 +118,9 @@ function harden(
     port8080,
     sysctlApplied,
     fail2ban,
+    sshdVersion,
+    penaltyValid,
+    rootLogin,
   },
 ) {
   const calls = join(root, "calls");
@@ -135,6 +146,9 @@ function harden(
         PORT_8080: port8080,
         SYSCTL_APPLIED: sysctlApplied,
         FAIL2BAN: fail2ban,
+        SSHD_VERSION: sshdVersion,
+        PENALTY_VALID: penaltyValid,
+        ROOT_LOGIN: rootLogin,
         SYSCTL_FILE: join(root, "etc/sysctl.d/90-mamori.conf"),
       },
     },
@@ -159,7 +173,11 @@ const healthy = {
   port8080: "free",
   sysctlApplied: "yes",
   fail2ban: "active",
+  sshdVersion: "10.2p1",
+  penaltyValid: "yes",
+  rootLogin: "no",
 };
+const PENALTY_EXEMPT = "etc/ssh/sshd_config.d/00-mamori-penalty-exempt.conf";
 const read = (root, path) => readFileSync(join(root, path), "utf8");
 
 test("a new server gets CrowdSec with the bouncer and allows every peer in both tools", () => {
@@ -306,7 +324,7 @@ test("passwords are switched off in a drop-in that sorts first, and sshd checks 
   const dropIn = read(root, "etc/ssh/sshd_config.d/00-mamori.conf");
   assert.match(dropIn, /^PasswordAuthentication no$/m);
   assert.match(dropIn, /^KbdInteractiveAuthentication no$/m);
-  assert.match(dropIn, /^PermitRootLogin prohibit-password$/m);
+  assert.match(dropIn, /^PermitRootLogin no$/m);
   assert.ok(
     calls.indexOf("sshd -t") < calls.indexOf("systemctl reload ssh"),
     calls.join("\n"),
@@ -537,7 +555,81 @@ test("the status report is installed with a timer 5 minutes after boot and every
   assert.match(timer, /^WantedBy=timers\.target$/m);
   assert.ok(
     calls.indexOf("systemctl daemon-reload") <
-      calls.indexOf("systemctl enable --now mamori-status.timer"),
+      calls.indexOf("systemctl enable --quiet --now mamori-status.timer"),
     calls.join("\n"),
   );
+});
+
+test("a sshd that still lets root in fails the run", () => {
+  const { status, stderr } = harden(server(), {
+    ...healthy,
+    rootLogin: "prohibit-password",
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, /root/);
+});
+
+for (const version of ["9.8p1", "10.2p1"]) {
+  test(`OpenSSH ${version} exempts the trusted addresses from penalties in its own drop-in, checked before the reload`, () => {
+    const root = server();
+    const { status, stderr, calls } = harden(root, {
+      ...healthy,
+      sshdVersion: version,
+    });
+    assert.equal(status, 0, stderr);
+    assert.equal(
+      read(root, PENALTY_EXEMPT),
+      `PerSourcePenaltyExemptList ${ALLOWED.join(",")}\n`,
+    );
+    assert.ok(
+      calls.lastIndexOf("sshd -t") < calls.indexOf("systemctl reload ssh"),
+      calls.join("\n"),
+    );
+  });
+}
+
+for (const version of ["9.6p1", "8.4p1"]) {
+  test(`OpenSSH ${version} gets no penalty exemption, and a leftover one goes`, () => {
+    const root = server();
+    harden(root, healthy);
+    assert.ok(existsSync(join(root, PENALTY_EXEMPT)));
+    const { status, stderr } = harden(root, {
+      ...healthy,
+      sshdVersion: version,
+    });
+    assert.equal(status, 0, stderr);
+    assert.ok(!existsSync(join(root, PENALTY_EXEMPT)));
+    assert.ok(existsSync(join(root, "etc/ssh/sshd_config.d/00-mamori.conf")));
+  });
+}
+
+test("a penalty exemption sshd refuses is removed again, and the keys-only rules stay", () => {
+  const root = server();
+  const { status, stderr } = harden(root, {
+    ...healthy,
+    penaltyValid: "no",
+  });
+  assert.equal(status, 0, stderr);
+  assert.match(stderr, /exemption/);
+  assert.ok(!existsSync(join(root, PENALTY_EXEMPT)));
+  assert.match(
+    read(root, "etc/ssh/sshd_config.d/00-mamori.conf"),
+    /^PasswordAuthentication no$/m,
+  );
+});
+
+test("a network and a port left out of the next run lose their firewall rules", () => {
+  const root = server();
+  harden(root, healthy);
+  const { status, stderr, calls } = harden(root, {
+    ...healthy,
+    args: [REBOOT_TIME, "80", ADMIN_NETWORK],
+    ignored: [ADMIN_NETWORK],
+  });
+  assert.equal(status, 0, stderr);
+  const deleted = calls.filter((call) => call.startsWith("ufw delete "));
+  assert.deepEqual(deleted, [
+    "ufw delete allow 443",
+    ...PEERS.map((peer) => `ufw delete allow from ${peer}`),
+  ]);
 });
