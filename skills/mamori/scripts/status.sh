@@ -6,7 +6,7 @@
 # Usage: status.sh
 set -euo pipefail
 
-readonly VERSION=2.5.0
+readonly VERSION=2.6.0
 readonly STATUS=/var/lib/mamori/status.json
 readonly REPORT_ENV=/etc/mamori/report.env
 readonly OS_RELEASE=/etc/os-release

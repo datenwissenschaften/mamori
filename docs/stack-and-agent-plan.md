@@ -424,55 +424,16 @@ The host-specific runbook stays in the owner's private repository. The generic r
 
 Each release ships as a series of small pull requests, each a Conventional Commit with prereleases. Every step users see names its experiment or says why it has none. Mamori has one operator and no audience to split, so most steps track an operational metric instead.
 
-### 2.6.0 — encrypted volume, security stack, scans, maintenance lock
+### 2.6.0 — encrypted volume, security stack, scans, maintenance lock (shipped)
 
-1. **Makefile, prerelease CI, `make push`.** Experiment: none, no behaviour users see.
-2. **Maintenance lock, guarded apt and opt-in guarded reboot.** Experiment: none, one operator; metric: apt runs skipped by the lock per month (from `timers_skipped`) and collisions between an update or reboot and a scan (target 0).
-3. **`secure-volume.sh` (disk or file container)** with the unmounted-mountpoint guard: `chattr +i` on the bare mountpoint and a mount check in every unit and job that writes to it. Experiment: none; metric: prompts needed per reboot (target 0) and seconds from boot to mounted (target < 30).
-4. **Stack installers with pins, overrides and adopt mode** (Wazuh single node, CISO Assistant, Greenbone community, Trivy image). Experiment: none; metric: unexpected rendered-config diff lines on an adopted host (target 0).
-5. **Agent service and API** (`/v1/health`, `/v1/status`, `/v1/runs`, `/v1/jobs/*`), with pause hooks and resume on boot. Experiment: none, one operator.
-6. **Scan jobs:** Trivy, nmap/vulners with nuclei, and Greenbone with memory gate, watchdog, pause and a 300 s stop grace. Each writes the report layout. Experiment: none; metric: scheduled scans completed versus planned per month (target 100%), and Greenbone runs skipped by the memory gate.
-7. **Evidence contract v1** (document, schema, fixtures). Shipped this early because the scans' reports feed it. Experiment: none, no behaviour change.
+Shipped in pull requests #14 to #20: the Makefile and prerelease CI, the maintenance lock with guarded apt and the opt-in guarded reboot, `secure-volume.sh` with the unmounted-mountpoint guard, the stack installers with pins and adopt, the agent and its API, the scan jobs, and the evidence contract v1. Its acceptance scenarios live in the tests (`tests/*.test.mjs`, `agent/tests/features/*.feature`, `make e2e`).
 
-```gherkin
-Feature: 2.6.0 security stack
+Metrics to track from here: apt runs skipped by the lock per month and collisions between an update or reboot and a scan (target 0); prompts per reboot (target 0) and seconds from boot to mounted (target < 30); unexpected rendered-config diff lines on an adopted host (target 0); scheduled scans completed versus planned (target 100%) and Greenbone runs skipped by the memory gate.
 
-  Scenario: A volume that already holds data is never formatted
-    Given a device with a filesystem signature
-    When secure-volume.sh runs
-    Then it refuses and the device is unchanged
+Open:
 
-  Scenario: The volume unlocks through Tang without a prompt
-    Given a LUKS2 file container bound to a Tang server
-    When its mount unit starts
-    Then the loop device, the Clevis unlock and the mount come up with no prompt
-
-  Scenario: Nothing writes to an unmounted mountpoint
-    Given the volume is not mounted
-    When a container binds a folder under the mountpoint
-    Then creating the folder fails
-
-  Scenario: A job refuses an unmounted volume
-    Given the stack root is not a mounted file system
-    When a scan job starts
-    Then it fails without writing and says the volume is not mounted
-
-  Scenario: apt waits for a scan
-    Given a scan holds the maintenance lock
-    When apt-daily-upgrade starts
-    Then it is skipped with exec-condition
-
-  Scenario: Greenbone waits for memory and pauses workloads
-    Given less available memory than the gate
-    When the Greenbone job starts
-    Then the stack is not started and the run says why
-    And with enough memory, the pause hooks run before the stack starts and the start hooks after it stops
-
-  Scenario: A paused workload resumes after a crash
-    Given a pause marker left by a killed run
-    When the agent starts
-    Then the workload's start hook runs and the marker is gone
-```
+- Unlocking at a real boot is not yet checked by hand on a VM or a Raspberry Pi; CI proves the loop unit, the Clevis unlock and the immutable mountpoint on a running machine only. Next action: boot a disposable VM with a file container bound to a Tang server and time it.
+- A real first start of each stack from a fresh install (Wazuh with changed passwords, CISO Assistant, Greenbone's feed load) is not part of CI; the four upstream bases were rendered with their pins.
 
 ### 2.7.0 — updates by rules, AI review
 
