@@ -8,6 +8,7 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 - A `Makefile`: `make check` runs what CI runs, and `make push` pushes only after `make scan-secrets` found no secret in the outgoing commits with gitleaks 8.30.1. A missing scanner or another version blocks the push like a finding.
 - Every push to `main` builds a prerelease tarball of the skill, `mamori-X.Y.Z-pre.<run>.tar.gz` with its SHA-256, as a workflow artifact.
+- `stack/maintenance.sh` installs a host-wide maintenance lock, `/run/mamori/maintenance.lock`: scans and backups hold it shared, updates and reboots exclusively, and apt's upgrade run is skipped while anyone holds it. `--reboot-at=HH:MM` replaces unattended-upgrades' reboot with `mamori-reboot.timer`, which waits up to 3 hours for the lock and reboots only when a reboot is needed and apt is not running. See [security stack](skills/mamori/references/security-stack.md).
 
 ## [2.5.0] - 2026-12-27
 

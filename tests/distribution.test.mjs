@@ -49,7 +49,12 @@ test("the Codex plugin ships its artwork", () => {
 
 test("SKILL.md links every reference and script", () => {
   const skill = read("skills/mamori/SKILL.md");
-  for (const folder of ["references", "scripts", "scripts/nameserver"]) {
+  for (const folder of [
+    "references",
+    "scripts",
+    "scripts/nameserver",
+    "scripts/stack",
+  ]) {
     for (const entry of readdirSync(
       new URL(`skills/mamori/${folder}/`, root),
     )) {

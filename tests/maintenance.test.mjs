@@ -12,7 +12,8 @@ import { join } from "node:path";
 import test from "node:test";
 
 const SCRIPTS = new URL("../skills/mamori/scripts/", import.meta.url);
-const MACHINE_PATHS = ["/etc/", "/run/", "/usr/local/", "/var/"];
+// Absolute machine paths only, so /var/run/ moves once and never inside another path.
+const MACHINE_PATHS = /(?<![\w./-])\/(etc|run|usr\/local|var)\//g;
 const FAKES = `
 systemctl() {
     echo "systemctl $*" >>"\${CALLS}"
@@ -26,8 +27,7 @@ function machine({ status = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "mamori-maintenance-"));
   const copy = (from, to) => {
     let script = readFileSync(new URL(from, SCRIPTS), "utf8");
-    for (const path of MACHINE_PATHS)
-      script = script.replaceAll(path, `${root}${path}`);
+    script = script.replace(MACHINE_PATHS, `${root}/$1/`);
     mkdirSync(join(root, to, ".."), { recursive: true });
     writeFileSync(join(root, to), script);
   };
