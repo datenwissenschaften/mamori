@@ -24,7 +24,7 @@ The [Beszel](https://beszel.dev) agent reports CPU, memory, disks, network and c
 
 ## Report the baseline
 
-`harden.sh` installs `status.sh` with `mamori-status.timer`, 5 minutes after boot and every 6 hours. Each run writes `/var/lib/mamori/status.json`: the OS, kernel and last boot, pending and security updates, a pending reboot, whether unattended upgrades, UFW (with its rule count), fail2ban (with its bans), CrowdSec and its bouncer run, whether sshd refuses passwords, and the reboot time. It only reads, so a missing tool shows as inactive instead of failing the run.
+`harden.sh` installs `status.sh` with `mamori-status.timer`, 5 minutes after boot and every 6 hours. Each run writes `/var/lib/mamori/status.json`: the OS, kernel and last boot, pending and security updates, a pending reboot, whether unattended upgrades, UFW (with its rule count), fail2ban (with its bans), CrowdSec and its bouncer run, whether sshd refuses passwords, the reboot time, and how many timers' last run failed or was skipped. A run that its service's `ExecCondition` skipped (`Result=exec-condition`) counts as skipped, never as failed. It only reads, so a missing tool shows as inactive instead of failing the run.
 
 - Nothing leaves the machine until `/etc/mamori/report.env` exists. It belongs to root with mode 600 and sets `MAMORI_REPORT_URL` and `MAMORI_REPORT_TOKEN`; any other owner or mode stops the push.
 - Set it up with `setup.sh`, the token on stdin: `<vault command> | MAMORI_REPORT_URL=https://evidence.example.com/api/evidence setup.sh <alias> ...`. The token never reaches an argument list, on the admin machine or on the server, where curl takes the header from a file descriptor.

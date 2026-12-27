@@ -40,7 +40,11 @@ readonly SSHD_DROP_IN=/etc/ssh/sshd_config.d/00-mamori.conf
 # sshd keeps the first value it reads, so this drop-in must sort before every other one.
 readonly SSHD_RULES="PasswordAuthentication no
 KbdInteractiveAuthentication no
-PermitRootLogin prohibit-password"
+PermitRootLogin no"
+# OpenSSH 9.8 and later penalise an address for failed and unauthenticated connections. The exemption has its own
+# drop-in that sorts first too, so a sshd that refuses it never takes the keys-only rules with it.
+readonly SSHD_PENALTY_EXEMPT=/etc/ssh/sshd_config.d/00-mamori-penalty-exempt.conf
+readonly PENALTIES_SINCE=(9 8)
 readonly FIREWALL_STATE=/etc/mamori/firewall
 readonly SSH_PORT=22/tcp
 readonly PERIODIC=/etc/apt/apt.conf.d/20auto-upgrades
@@ -211,14 +215,39 @@ configure_fail2ban() {
     die "fail2ban did not start"
 }
 
+penalties_supported() {
+    local version
+    # An sshd older than -V still prints its version, in the usage message.
+    version="$(sshd -V 2>&1)" || true
+    [[ "${version}" =~ OpenSSH_([0-9]+)\.([0-9]+) ]] || return 1
+    ((BASH_REMATCH[1] > PENALTIES_SINCE[0] ||
+        (BASH_REMATCH[1] == PENALTIES_SINCE[0] && BASH_REMATCH[2] >= PENALTIES_SINCE[1])))
+}
+
 configure_sshd() {
-    changed_file "${SSHD_DROP_IN}" "${SSHD_RULES}" || return 0
-    if ! sshd -t; then
-        rm -f "${SSHD_DROP_IN}"
-        die "sshd refused the Mamori drop-in, so it was removed again"
+    local reload=0
+    if changed_file "${SSHD_DROP_IN}" "${SSHD_RULES}"; then
+        if ! sshd -t; then
+            rm -f "${SSHD_DROP_IN}"
+            die "sshd refused the Mamori drop-in, so it was removed again"
+        fi
+        reload=1
+    fi
+    if ! penalties_supported; then
+        if [[ -e "${SSHD_PENALTY_EXEMPT}" ]]; then
+            rm -f "${SSHD_PENALTY_EXEMPT}"
+            reload=1
+        fi
+    elif changed_file "${SSHD_PENALTY_EXEMPT}" "PerSourcePenaltyExemptList $(IFS=,; echo "$*")"; then
+        if sshd -t 2>/dev/null; then
+            reload=1
+        else
+            rm -f "${SSHD_PENALTY_EXEMPT}"
+            echo "sshd refused the penalty exemption, so it was removed again: trusted addresses can be penalised" >&2
+        fi
     fi
     # A reload keeps every open session, which is the way back in if the new rules shut someone out.
-    systemctl reload ssh
+    ((reload == 0)) || systemctl reload ssh
 }
 
 firewall_rules() {
@@ -234,9 +263,17 @@ firewall_rules() {
 }
 
 configure_firewall() {
-    local rules rule
+    local rules rule previous=""
     rules="$(firewall_rules "$@")"
+    [[ ! -f "${FIREWALL_STATE}" ]] || previous="$(<"${FIREWALL_STATE}")"
     changed_file "${FIREWALL_STATE}" "${rules}" || return 0
+    # UFW keeps a rule until it is deleted, so a network or port the new run leaves out would stay open.
+    while read -r rule; do
+        if [[ "${rule}" == allow* ]] && ! grep -xF "${rule}" <<<"${rules}" >/dev/null; then
+            # shellcheck disable=SC2086 # each rule is a list of ufw arguments
+            ufw delete ${rule} >/dev/null
+        fi
+    done <<<"${previous}"
     while read -r rule; do
         # shellcheck disable=SC2086 # each rule is a list of ufw arguments
         ufw ${rule} >/dev/null
@@ -270,7 +307,8 @@ configure_status() {
     changed_file "${STATUS_TIMER}" "${STATUS_TIMER_UNIT}" && reload=1
     ((reload == 1)) || return 0
     systemctl daemon-reload
-    systemctl enable --now mamori-status.timer >/dev/null
+    # --quiet keeps "Created symlink" off stderr, where it reads like an error.
+    systemctl enable --quiet --now mamori-status.timer
 }
 
 failed_login() {
@@ -278,8 +316,15 @@ failed_login() {
 }
 
 verify() {
-    local entry
-    sshd -T | grep -x "passwordauthentication no" >/dev/null || die "sshd still accepts passwords"
+    local entry config
+    # The whole output is read first, so a long sshd -T never breaks a pipe.
+    config="$(sshd -T)"
+    grep -x "passwordauthentication no" <<<"${config}" >/dev/null || die "sshd still accepts passwords"
+    grep -x "permitrootlogin no" <<<"${config}" >/dev/null || die "sshd still lets root log in"
+    if [[ -e "${SSHD_PENALTY_EXEMPT}" ]]; then
+        grep -xF "persourcepenaltyexemptlist $(IFS=,; echo "$*")" <<<"${config}" >/dev/null ||
+            die "Another sshd drop-in sets the penalty exemption before ${SSHD_PENALTY_EXEMPT}"
+    fi
     [[ "$(sysctl -n kernel.kptr_restrict)" == 2 && "$(sysctl -n net.ipv4.conf.all.accept_redirects)" == 0 ]] ||
         die "The kernel did not take the Mamori settings in ${KERNEL}"
     ufw status verbose | grep -x "Status: active" >/dev/null || die "The firewall is not active"
@@ -309,7 +354,7 @@ main() {
         die "pass IP addresses or networks without host bits"
     export DEBIAN_FRONTEND=noninteractive
     install_packages fail2ban python3-systemd ufw unattended-upgrades
-    configure_sshd
+    configure_sshd "$@"
     configure_firewall "${ports}" "$@"
     configure_kernel
     configure_updates "${reboot_time}"

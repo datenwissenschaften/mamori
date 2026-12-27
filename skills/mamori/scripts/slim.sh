@@ -27,9 +27,23 @@ candidates() {
     done
 }
 
-# What apt would purge for the candidates, dependencies that only they needed included.
+# The kept packages that are installed, as <package>+: apt keeps them and marks them as manually installed, so
+# --autoremove cannot take one that only the removed packages pulled in. Not installed, they stay not installed.
+kept() {
+    local installed package
+    installed="$(dpkg-query --show --showformat='${Package}\n')"
+    for package in "$@"; do
+        if grep -xF "${package}" <<<"${installed}" >/dev/null; then echo "${package}+"; fi
+    done
+}
+
+# What apt would purge, dependencies that only the candidates needed included. A failed plan stops the run, since
+# an empty list would read as nothing to remove.
 removals() {
-    apt-get -s --yes --autoremove purge "$@" | awk '$1 == "Purg" { print $2 }'
+    local simulation
+    simulation="$(apt-get -s --yes --no-upgrade --autoremove purge "$@" 2>&1)" ||
+        die "apt could not plan the removal: $(grep '^E:' <<<"${simulation}" || echo "${simulation}")"
+    awk '$1 == "Purg" { print $2 }' <<<"${simulation}"
 }
 
 # "<package> <unit>" for every active service whose package the removal would take, unless it is a desktop package.
@@ -46,29 +60,41 @@ running_removed() {
 }
 
 main() {
-    local mode="${1:-}" found removed conflicts
+    local mode="${1:-}" found keep removed conflicts taken
     [[ "${mode}" == plan || "${mode}" == apply ]] || die "pass plan or apply, then the packages to keep"
     shift
     mapfile -t found < <(candidates "$@")
+    mapfile -t keep < <(kept "$@")
     if ((${#found[@]} == 0)) && [[ "$(systemctl get-default)" != "${DESKTOP_TARGET}" ]]; then
         echo "Nothing to remove: no desktop, browser, printing, Bluetooth or modem packages, and no desktop boot."
         return 0
     fi
     removed=""
-    if ((${#found[@]} > 0)); then removed="$(removals "${found[@]}")"; fi
+    if ((${#found[@]} > 0)); then removed="$(removals "${found[@]}" "${keep[@]}")"; fi
     conflicts="$(running_removed "${removed}")"
+    # apt still removes a kept package that needs one of the removed packages.
+    taken=""
+    if (($# > 0)) && [[ -n "${removed}" ]]; then
+        taken="$(grep -xF -f <(printf '%s\n' "$@") <<<"${removed}" | tr '\n' ' ' || true)"
+    fi
     echo "Unneeded: ${found[*]:-none}"
     echo "Removed with them: $(grep -vxF -f <(printf '%s\n' "${found[@]}") <<<"${removed}" | tr '\n' ' ' || true)"
     if [[ -n "${conflicts}" ]]; then
         echo "Would take the package of a running service:"
         sed 's/^/  /' <<<"${conflicts}"
     fi
+    [[ -z "${taken}" ]] || echo "Would take kept packages: ${taken}"
     [[ "${mode}" == apply ]] || return 0
     [[ -z "${conflicts}" ]] ||
         die "Refused, the removal would take running services: $(tr '\n' ';' <<<"${conflicts}") keep those packages (slim.sh apply <package>...) or stop their services first"
+    [[ -z "${taken}" ]] ||
+        die "Refused, the removal would take kept packages: ${taken}because they need a package that goes; keep that one too"
     export DEBIAN_FRONTEND=noninteractive
-    if ((${#found[@]} > 0)); then apt-get --yes --quiet --autoremove purge "${found[@]}" >/dev/null; fi
-    [[ "$(systemctl get-default)" == "${SERVER_TARGET}" ]] || systemctl set-default "${SERVER_TARGET}" >/dev/null
+    if ((${#found[@]} > 0)); then
+        apt-get --yes --quiet --no-upgrade --autoremove purge "${found[@]}" "${keep[@]}" >/dev/null
+    fi
+    # --quiet keeps "Created symlink" off stderr, where it reads like an error.
+    [[ "$(systemctl get-default)" == "${SERVER_TARGET}" ]] || systemctl set-default --quiet "${SERVER_TARGET}"
     verify "$@"
 }
 

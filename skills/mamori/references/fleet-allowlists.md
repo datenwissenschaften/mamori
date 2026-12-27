@@ -5,7 +5,7 @@ Servers that ssh into each other look like attackers to fail2ban and CrowdSec. A
 ## What to allow
 
 - Every server that opens SSH connections to another: deploy sources, secrets sync, backup pullers, monitoring.
-- The admin's home network as a CIDR, because home addresses change inside the provider's range.
+- The admin's WireGuard network, and the admin connects through it. Never the provider's range of a home connection: it is often a NAT pool shared with strangers (CGNAT), and trusting it opens every port to all of them. From a home address, SSH with a key and get banned like anyone else; the WireGuard network is the way back in.
 
 Allow them in both tools on every server. fail2ban and CrowdSec ban independently, so an entry in one does not protect against the other.
 
@@ -13,6 +13,9 @@ Allow them in both tools on every server. fail2ban and CrowdSec ban independentl
 
 - fail2ban: `ignoreip` in a `[DEFAULT]` section of a file under `/etc/fail2ban/jail.d/`, so every jail inherits it. Keep `127.0.0.1/8 ::1` in the list.
 - CrowdSec: a parser whitelist under `/etc/crowdsec/parsers/s02-enrich/` with `ip:` and `cidr:` lists. A whitelist on the parser stops the event before any scenario counts it.
+- sshd on OpenSSH 9.8 and later: `PerSourcePenaltyExemptList`, since sshd delays an address after failed or unauthenticated connections on its own (`PerSourcePenalties`).
+
+To withdraw a network, run `setup.sh` again without it, and remove it from every other tool's files too: `harden.sh` merges the `ignoreip` entries of other fail2ban files into its own, and other CrowdSec whitelists stay in force.
 
 ## Resolve peers at run time
 

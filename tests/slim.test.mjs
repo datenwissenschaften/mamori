@@ -24,18 +24,22 @@ dpkg-query() {
 apt-get() {
     local p
     echo "apt-get $*" >>"\${CALLS}"
-    if [[ "$1" == -s ]]; then
-        for p in \${REMOVED}; do echo "Purg \${p} [1.0]"; done
-    else
-        for p in \${REMOVED}; do echo "\${p}" >>"\${GONE}"; done
+    if [[ "$1" == -s && "\${APT_FAILS}" == yes ]]; then
+        echo "E: Could not get lock /var/lib/dpkg/lock-frontend" >&2
+        return 100
     fi
+    # A package named with + stays, as apt keeps what it is asked to install, unless it needs a removed one (FORCED).
+    for p in \${REMOVED}; do
+        [[ " $* " != *" \${p}+ "* || " \${FORCED} " == *" \${p} "* ]] || continue
+        if [[ "$1" == -s ]]; then echo "Purg \${p} [1.0]"; else echo "\${p}" >>"\${GONE}"; fi
+    done
 }
 systemctl() {
     case "$1" in
     list-units) for u in \${ACTIVE}; do echo "\${u}.service loaded active running \${u}"; done ;;
     show) echo "/lib/systemd/system/\${2%.service}.service" ;;
     get-default) cat "\${TARGET_FILE}" 2>/dev/null || echo "\${TARGET}" ;;
-    set-default) echo "systemctl $*" >>"\${CALLS}"; echo "$2" >"\${TARGET_FILE}" ;;
+    set-default) echo "systemctl $*" >>"\${CALLS}"; echo "\${@: -1}" >"\${TARGET_FILE}" ;;
     *) echo "systemctl $*" >>"\${CALLS}" ;;
     esac
 }
@@ -55,7 +59,14 @@ dpkg() { [[ "$1" == -S ]] && echo "$(owner "$2"): $2"; }
 
 function slim(
   args,
-  { installed, removed, active, target = "graphical.target" },
+  {
+    installed,
+    removed,
+    active,
+    target = "graphical.target",
+    aptFails = "no",
+    forced = [],
+  },
 ) {
   const root = mkdtempSync(join(tmpdir(), "mamori-slim-"));
   const calls = join(root, "calls");
@@ -71,6 +82,8 @@ function slim(
         REMOVED: removed.join(" "),
         ACTIVE: active.join(" "),
         TARGET: target,
+        APT_FAILS: aptFails,
+        FORCED: forced.join(" "),
         GONE: join(root, "gone"),
         TARGET_FILE: join(root, "target"),
       },
@@ -108,12 +121,12 @@ test("apply purges the unneeded packages with what only they needed, and boots w
   const { status, stderr, calls } = slim(["apply"], machine);
   assert.equal(status, 0, stderr);
   const purge = calls.find((call) =>
-    /^apt-get --yes --quiet --autoremove purge /.test(call),
+    /^apt-get --yes --quiet --no-upgrade --autoremove purge /.test(call),
   );
   assert.ok(purge, calls.join("\n"));
   for (const name of DESKTOP) assert.ok(purge.includes(` ${name}`), name);
   for (const name of BASE) assert.ok(!purge.includes(` ${name}`), name);
-  assert.ok(calls.includes("systemctl set-default multi-user.target"));
+  assert.ok(calls.includes("systemctl set-default --quiet multi-user.target"));
 });
 
 test("a package to keep stays", () => {
@@ -122,7 +135,7 @@ test("a package to keep stays", () => {
     removed: machine.removed.filter((name) => name !== "cups"),
   });
   const purge = calls.find((call) => call.includes("--autoremove purge"));
-  assert.ok(!purge.includes(" cups"), purge);
+  assert.ok(!purge.split(" ").includes("cups"), purge);
 });
 
 test("a removal that would take a running service's package is refused before anything changes", () => {
@@ -184,4 +197,59 @@ test("the desktop's helpers go even while they run: a boot splash, the account s
     ],
   });
   assert.equal(status, 0, stderr);
+});
+
+test("an apt simulation that fails stops the run with apt's message, before anything changes", () => {
+  for (const mode of ["plan", "apply"]) {
+    const { status, stderr, calls } = slim([mode], {
+      ...machine,
+      aptFails: "yes",
+    });
+    assert.equal(status, 1, mode);
+    assert.match(stderr, /apt could not plan the removal/);
+    assert.match(stderr, /Could not get lock/);
+    assert.ok(
+      calls.every((call) => call.startsWith("apt-get -s")),
+      calls.join("\n"),
+    );
+  }
+});
+
+test("a kept package that only removed packages pulled in stays, and nothing gets upgraded", () => {
+  const { status, stdout, stderr, calls } = slim(["apply", "bluez"], {
+    ...machine,
+    installed: [...machine.installed, "bluez"],
+    removed: [...machine.removed, "bluez"],
+    active: [...machine.active, "bluetooth"],
+  });
+  assert.equal(status, 0, stderr);
+  assert.doesNotMatch(stdout, /Removed with them:.*bluez/);
+  const purge = calls.find((call) => call.includes("--autoremove purge"));
+  assert.ok(purge.includes(" bluez+"), purge);
+  assert.ok(purge.includes(" --no-upgrade "), purge);
+});
+
+test("a kept package that is not installed is not installed", () => {
+  const { status, stderr, calls } = slim(
+    ["apply", "realvnc-vnc-server"],
+    machine,
+  );
+  assert.equal(status, 0, stderr);
+  assert.ok(
+    calls.every((call) => !call.includes("realvnc-vnc-server")),
+    calls.join("\n"),
+  );
+});
+
+test("a kept package that needs a removed one is refused before anything changes", () => {
+  const { status, stderr, calls } = slim(["apply", "libgtk-3-0"], {
+    ...machine,
+    forced: ["libgtk-3-0"],
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, /kept packages: libgtk-3-0/);
+  assert.ok(
+    calls.every((call) => call.startsWith("apt-get -s")),
+    calls.join("\n"),
+  );
 });

@@ -21,10 +21,19 @@ const TOKEN = "not-a-real-token";
 const ALL_ACTIVE =
   "apt-daily-upgrade.timer fail2ban crowdsec crowdsec-firewall-bouncer";
 const EVERY_TOOL = "ufw fail2ban-client sshd apt-config";
+// A run its start condition skipped (a prune while a deploy builds) ends with exec-condition.
+const TIMERS = "apt-daily:success certs:exit-code prune:exec-condition";
 // Each fake answers like the real command on a hardened machine; a tool named in MISSING is not installed.
 const FAKES = `
 missing() { [[ " \${MISSING} " == *" $1 "* ]]; }
-systemctl() { [[ "$1 $2" == "is-active --quiet" && " \${ACTIVE} " == *" $3 "* ]]; }
+systemctl() {
+    local timer
+    case "$1" in
+    is-active) [[ "$2" == --quiet && " \${ACTIVE} " == *" $3 "* ]] ;;
+    list-timers) for timer in \${TIMERS}; do echo "n/a n/a Sat 2026-12-26 15:51:09 UTC 9h ago \${timer%%:*}.timer \${timer%%:*}.service"; done ;;
+    show) for timer in \${TIMERS}; do [[ " $* " != *" \${timer%%:*}.service "* ]] || printf '%s\\n\\n' "\${timer#*:}"; done ;;
+    esac
+}
 uname() { case "$1" in -n) echo "\${HOST}" ;; -r) echo 6.8.0-90-generic ;; esac; }
 apt() {
     echo "Listing..."
@@ -83,6 +92,7 @@ function report(
     missingTools = "",
     host = "Web_1",
     ownerMode = "0 600",
+    timers = TIMERS,
   } = {},
 ) {
   const file = (name) => join(root, name);
@@ -100,6 +110,7 @@ function report(
         MISSING: missingTools,
         HOST: host,
         ENV_OWNER_MODE: ownerMode,
+        TIMERS: timers,
       },
     },
   );
@@ -143,6 +154,8 @@ test("the report holds the baseline of the machine", () => {
       crowdsec_bouncer_active: true,
       sshd_password_auth_off: true,
       reboot_time: "04:00",
+      timers_failed: 1,
+      timers_skipped: 1,
     },
   );
 });
@@ -155,6 +168,7 @@ test("missing tools read as inactive with 0 and the report still runs", () => {
   } = report(machine(), {
     active: "",
     missingTools: EVERY_TOOL,
+    timers: "",
   });
   assert.equal(status, 0, stderr);
   for (const flag of [
@@ -168,6 +182,8 @@ test("missing tools read as inactive with 0 and the report still runs", () => {
     assert.equal(found[flag], false, flag);
   assert.equal(found.ufw_rules, 0);
   assert.equal(found.fail2ban_banned, 0);
+  assert.equal(found.timers_failed, 0);
+  assert.equal(found.timers_skipped, 0);
   assert.equal(found.reboot_time, null);
 });
 
