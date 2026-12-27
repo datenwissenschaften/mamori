@@ -10,6 +10,11 @@ Feature: 2.6.0 scan jobs
     And the trivy report counts 1 high and 1 low per image
     And no image archive is left
 
+  Scenario: An image pulled by digest only is scanned by its digest
+    Given the images "app:1.0, pinned@sha256:1111111111111111111111111111111111111111111111111111111111111111" on the host
+    When the trivy job runs
+    Then each image was saved to the scan folder and scanned with --input, without the Docker socket
+
   Scenario: An image that fails to scan fails the run, and the others are still reported
     Given the images "app:1.0, broken:1.0" on the host
     And Trivy fails on "broken:1.0"

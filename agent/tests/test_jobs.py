@@ -63,7 +63,10 @@ class World:
             if compose and verb in args:
                 self.order.append(f"compose {verb}")
         if args[:2] == ["docker", "images"]:
-            return "\n".join([*self.images, "<none>:<none>"]) + "\n"
+            # docker images --digests rows: repository, tag, digest; a pull by digest leaves the tag <none>.
+            rows = [image.replace("@", " <none> ") if "@" in image else image.replace(":", " ") + " <none>"
+                    for image in self.images]  # fmt: skip
+            return "\n".join([*rows, "<none> <none> <none>"]) + "\n"
         if args[:2] == ["docker", "save"]:
             Path(args[args.index("-o") + 1]).write_text("archive")
             return ""
