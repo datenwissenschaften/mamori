@@ -66,13 +66,14 @@ test("Scenario: a stack is installed only on the mounted volume", () => {
 
 test("Scenario: only the known stacks and modes", () => {
   assert.match(install(["nextcloud", "ROOT/srv"]).stderr, /Usage/);
+  assert.match(install(["greenbone", "ROOT/srv"]).stderr, /Usage/);
   assert.match(install(["trivy", "ROOT/srv", "reinstall"]).stderr, /Usage/);
   assert.match(install(["trivy", "srv"]).stderr, /absolute/);
 });
 
 test("Scenario: a hand-built stack is adopted, never installed over", () => {
-  const done = install(["greenbone", "ROOT/srv"], {
-    files: { "srv/greenbone/docker-compose.yml": "services: {}\n" },
+  const done = install(["wazuh", "ROOT/srv"], {
+    files: { "srv/wazuh/docker-compose.yml": "services: {}\n" },
   });
   assert.notEqual(done.status, 0);
   assert.match(done.stderr, /use adopt/);

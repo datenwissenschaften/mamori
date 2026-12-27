@@ -18,6 +18,17 @@ Feature: 2.6.0 Mamori agent service and API
     When the agent loads it
     Then it refuses with "stack_root is required"
 
+  Scenario Outline: A configuration that still names Greenbone is refused with the way out
+    Given a configuration file from 2.6.0 with "<key>"
+    When the agent loads it
+    Then it refuses with "Greenbone was removed in 3.0.0: delete memory_gate_gb and jobs.greenbone"
+    And it refuses with "upgrading-to-3.0.0"
+
+    Examples:
+      | key            |
+      | memory_gate_gb |
+      | jobs.greenbone |
+
   Scenario: The API answers on a socket only root can use
     Given a running agent
     When the client asks for "/v1/health"

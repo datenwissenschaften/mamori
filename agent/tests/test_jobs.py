@@ -1,7 +1,6 @@
-"""Steps for features/jobs.feature: the scan jobs against a fake shell and a fake Greenbone."""
+"""Steps for features/jobs.feature: the scan jobs against a fake shell."""
 
 import json
-import xml.etree.ElementTree as ET
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date
@@ -11,8 +10,8 @@ from typing import Any
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from mamori_agent.config import Config, GreenboneJob, Jobs, NetscanJob, Peer, TrivyJob
-from mamori_agent.jobs import greenbone, netscan, trivy
+from mamori_agent.config import Config, Jobs, NetscanJob, Peer, TrivyJob
+from mamori_agent.jobs import netscan, trivy
 from mamori_agent.jobs.common import CommandError
 from mamori_agent.jobs.common import targets as read_targets
 from mamori_agent.runner import Context, Outcome
@@ -31,27 +30,20 @@ NUCLEI = json.dumps(
     {"template-id": "t", "info": {"severity": "high"}, "host": "192.0.2.10:22", "extracted-results": ["SECRET"]}
 )
 TRIVY = {"Results": [{"Vulnerabilities": [{"Severity": "HIGH"}, {"Severity": "LOW"}]}]}
-REPORT = """<get_reports_response status="200"><report><report><results>
-<result><host>192.0.2.10</host><port>22/tcp</port><nvt oid="1.2"><name>Weak SSH</name></nvt><severity>7.5</severity>
-</result></results></report></report></get_reports_response>"""
 
 
 class World:
     def __init__(self, tmp: Path) -> None:
         self.root = tmp / "srv"
         self.root.mkdir()
-        for stack in ("trivy", "greenbone"):  # what install.sh leaves
-            (self.root / stack).mkdir()
-            (self.root / stack / "compose.mamori.yaml").write_text("{}")
+        (self.root / "trivy").mkdir()  # what install.sh leaves
+        (self.root / "trivy" / "compose.mamori.yaml").write_text("{}")
         self.calls: list[list[str]] = []
-        self.order: list[str] = []
         self.images: list[str] = []
         self.broken = ""
         self.targets: str | None = None
         self.peers: tuple[Peer, ...] = ()
-        self.memory = [8.0]
         self.outcome: Outcome | None = None
-        self.running_forever = False
 
     def shell(
         self, argv: Sequence[str], *, stdin: str | None = None, output: Path | None = None, timeout: float | None = None
@@ -59,9 +51,6 @@ class World:
         args = [str(arg) for arg in argv]
         self.calls.append(args)
         compose = args[:2] == ["docker", "compose"]
-        for verb in ("up", "stop", "down"):
-            if compose and verb in args:
-                self.order.append(f"compose {verb}")
         if args[:2] == ["docker", "images"]:
             # docker images --digests rows: repository, tag, digest; a pull by digest leaves the tag <none>.
             rows = [image.replace("@", " <none> ") if "@" in image else image.replace(":", " ") + " <none>"
@@ -86,33 +75,7 @@ class World:
             work = Path(next(a.split(":")[0] for a in args if a.endswith(":/work")))
             (work / "nuclei.raw.jsonl").write_text(NUCLEI + "\n")
             return ""
-        if compose and "--get-users" in args:
-            return "admin\n"
         return ""
-
-    def gmp(self, command: str) -> ET.Element:
-        tag = ET.fromstring(command).tag
-        if tag == "start_task":
-            self.order.append("scan")
-        answers = {
-            "get_feeds": '<r status="200"><feed><name>NVT</name><version>1</version></feed></r>',
-            "get_configs": '<r status="200"><config><nvt_count>5000</nvt_count></config></r>',
-            "get_info": '<r status="200"><info_count><filtered>10</filtered></info_count></r>',
-            "get_port_lists": '<r status="200"><port_list id="pl1"/></r>',
-            "create_target": '<r status="201" id="t1"/>',
-            "create_task": '<r status="201" id="k1"/>',
-            "start_task": '<r status="202"><report_id>r1</report_id></r>',
-            "get_tasks": f'<r status="200"><task><status>{self.task_state()}</status></task></r>',
-            "get_reports": REPORT,
-            "stop_task": '<r status="202"/>',
-        }
-        return ET.fromstring(answers[tag])
-
-    def task_state(self) -> str:
-        return "Running" if self.running_forever else "Done"
-
-    def available(self) -> float:
-        return self.memory.pop(0) if len(self.memory) > 1 else self.memory[0]
 
     def config(self) -> Config:
         targets = str(self.root.parent / "scan-targets")
@@ -122,22 +85,16 @@ class World:
             version=1,
             name="host-a",
             stack_root=str(self.root),
-            memory_gate_gb=4,
             jobs=Jobs(
                 trivy=TrivyJob(),
                 netscan=NetscanJob(targets_file=targets, peers=self.peers),
-                greenbone=GreenboneJob(targets_file=targets, watchdog_gb=2, pause=("app",)),
             ),
         )
 
     def context(self) -> Context:
         @contextmanager
-        def paused(names: Sequence[str]) -> Iterator[None]:
-            self.order += [f"stop {name}" for name in names]
-            try:
-                yield
-            finally:
-                self.order += [f"start {name}" for name in names]
+        def paused(_names: Sequence[str]) -> Iterator[None]:
+            yield
 
         return Context(self.config(), paused)
 
@@ -179,17 +136,6 @@ def peers(world: World, good: str, bad: str) -> None:
     world.peers = (Peer(name=good, command=(f"peer-{good}",)), Peer(name=bad, command=(f"peer-{bad}",)))
 
 
-@given(parsers.parse("{available:d} GB of available memory and a gate of {gate:d} GB"))
-def memory(world: World, available: int, gate: int) -> None:
-    world.memory = [float(available)]
-
-
-@given(parsers.parse("memory falls to {low:d} GB during the scan"))
-def memory_falls(world: World, low: int) -> None:
-    world.memory = [world.memory[0], float(low)]
-    world.running_forever = True
-
-
 @when("the trivy job runs")
 def run_trivy(world: World) -> None:
     world.outcome = trivy.Trivy(world.shell, today=lambda: DAY).run(world.context())
@@ -198,19 +144,6 @@ def run_trivy(world: World) -> None:
 @when("the netscan job runs")
 def run_netscan(world: World) -> None:
     world.outcome = netscan.Netscan(world.shell, today=lambda: DAY).run(world.context())
-
-
-@when("the greenbone job runs")
-def run_greenbone(world: World) -> None:
-    job = greenbone.Greenbone(
-        world.shell,
-        memory=world.available,
-        gmp=lambda _socket, _password: world.gmp,
-        password=lambda: "not-a-real-password",
-        today=lambda: DAY,
-        timing=greenbone.Timing(poll=0, quiet=1, settle=0, scan_poll=0, watchdog=0.01),
-    )
-    world.outcome = job.run(world.context())
 
 
 @then("each image was saved to the scan folder and scanned with --input, without the Docker socket")
@@ -285,40 +218,6 @@ def peer_failed(world: World, peer: str) -> None:
     assert world.outcome is not None
     assert world.outcome.ok
     assert f"public port check from {peer} failed" in world.outcome.message
-
-
-@then("the stack was not started")
-def not_started(world: World) -> None:
-    assert not any("up" in call for call in world.calls if call[:2] == ["docker", "compose"])
-
-
-@then(parsers.parse('the run says "{text}"'))
-def says(world: World, text: str) -> None:
-    assert world.outcome is not None
-    assert text in world.outcome.message
-
-
-@then(parsers.parse('the order was "{order}"'))
-def order(world: World, order: str) -> None:
-    assert world.outcome is not None
-    assert world.outcome.ok, world.outcome.message
-    assert ", ".join(world.order) == order
-
-
-@then(parsers.parse('the order ends "{order}"'))
-def order_ends(world: World, order: str) -> None:
-    assert ", ".join(world.order).endswith(order), world.order
-
-
-@then(parsers.parse("the stack was stopped with a grace of {seconds:d} seconds"))
-def grace(world: World, seconds: int) -> None:
-    stop = next(call for call in world.calls if call[:2] == ["docker", "compose"] and "stop" in call)
-    assert stop[-2:] == ["-t", str(seconds)]
-
-
-@then("the greenbone report counts 1 high")
-def greenbone_counts(world: World) -> None:
-    assert world.report("greenbone")["counts"] == {"high": 1}
 
 
 def test_a_target_that_could_pass_as_an_option_is_refused(tmp_path: Path) -> None:

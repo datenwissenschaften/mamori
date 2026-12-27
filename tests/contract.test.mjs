@@ -22,7 +22,7 @@ const valid = (path) =>
 
 test("Scenario: every conformance fixture meets the contract", () => {
   const examples = files(EXAMPLES);
-  assert.ok(examples.length >= 12, examples.join("\n"));
+  assert.ok(examples.length >= 11, examples.join("\n"));
   for (const path of examples) {
     const done = valid(path);
     assert.equal(done.status, 0, `${path}\n${done.stdout}${done.stderr}`);
@@ -48,7 +48,7 @@ test("Scenario: every category the contract names has a fixture", () => {
   const fixtures = files(EXAMPLES).map(
     (path) => JSON.parse(readFileSync(path, "utf8")).category,
   );
-  assert.ok(documented.length >= 12, documented.join(", "));
+  assert.ok(documented.length >= 11, documented.join(", "));
   for (const category of documented) {
     const pattern = new RegExp(
       `^${category.replace(/<[^>]+>/g, "[a-z0-9-]+")}$`,

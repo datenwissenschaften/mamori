@@ -110,24 +110,38 @@ test("Scenario: the timers of the configured jobs run, and the others stay off",
   const root = machine();
   writeFileSync(
     join(root, "etc/mamori/agent.yaml"),
-    "version: 1\nname: host-a\nstack_root: /srv/example\njobs:\n  trivy: {}\n  greenbone:\n    targets_file: /etc/mamori/scan-targets\n",
+    "version: 1\nname: host-a\nstack_root: /srv/example\njobs:\n  netscan:\n    targets_file: /etc/mamori/scan-targets\n",
   );
   const done = install(root);
   assert.equal(done.status, 0, done.stderr);
   assert.match(
     done.calls,
-    /systemctl enable --quiet --now mamori-trivy\.timer/,
+    /systemctl enable --quiet --now mamori-netscan\.timer/,
   );
   assert.match(
     done.calls,
-    /systemctl enable --quiet --now mamori-greenbone\.timer/,
+    /systemctl disable --quiet --now mamori-trivy\.timer/,
   );
+});
+
+test("Scenario: netscan runs monthly", () => {
+  const root = machine();
+  assert.equal(install(root).status, 0);
+  const timer = read(root, "etc/systemd/system/mamori-netscan.timer");
+  assert.match(timer, /^OnCalendar=Sun \*-\*-01\.\.07 02:00:00$/m);
+  assert.match(timer, /^Unit=mamori-job@netscan\.service$/m);
+});
+
+test("Scenario: the agent installer removes the Greenbone timer of 2.6.0", () => {
+  const root = machine();
+  const timer = join(root, "etc/systemd/system/mamori-greenbone.timer");
+  mkdirSync(join(timer, ".."), { recursive: true });
+  writeFileSync(timer, "[Timer]\nUnit=mamori-job@greenbone.service\n");
+  const done = install(root);
+  assert.equal(done.status, 0, done.stderr);
   assert.match(
     done.calls,
-    /systemctl disable --quiet --now mamori-netscan\.timer/,
+    /systemctl disable --quiet --now mamori-greenbone\.timer\n(.*\n)*systemctl daemon-reload/,
   );
-  assert.match(
-    read(root, "etc/systemd/system/mamori-greenbone.timer"),
-    /^Unit=mamori-job@greenbone\.service$/m,
-  );
+  assert.ok(!existsSync(timer));
 });
