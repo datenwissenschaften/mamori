@@ -4,6 +4,10 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-27
+
+The first of four releases toward a security stack on a host: an encrypted volume, the stack installers, the Mamori agent with its scans, and the maintenance lock. See [the plan](docs/stack-and-agent-plan.md).
+
 ### Added
 
 - A `Makefile`: `make check` runs what CI runs, and `make push` pushes only after `make scan-secrets` found no secret in the outgoing commits with gitleaks 8.30.1. A missing scanner or another version blocks the push like a finding.
@@ -115,7 +119,8 @@ All notable changes to the Mamori skill are documented here. The format follows 
 - Example scripts that harden a server with CrowdSec, its nftables bouncer and fail2ban, and that add a TSIG secondary to NSD, with tests.
 - Claude Code, Codex, and GitHub Copilot plugin manifests and marketplaces.
 
-[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/datenwissenschaften/mamori/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/datenwissenschaften/mamori/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/datenwissenschaften/mamori/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/datenwissenschaften/mamori/compare/v2.2.0...v2.3.0
