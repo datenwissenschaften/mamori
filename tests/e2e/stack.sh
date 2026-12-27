@@ -54,7 +54,7 @@ bash "${STACK}/maintenance.sh"
 mkdir -p /etc/mamori
 (umask 077 && printf 'version: 1\nname: e2e\nstack_root: %s\njobs:\n  trivy: {}\n' "${FRESH}" >/etc/mamori/agent.yaml)
 bash "${STACK}/agent.sh"
-systemctl start mamori-job@trivy.service
+systemctl start mamori-job@trivy.service || { journalctl -u mamori-job@trivy -u mamori-agent --no-pager | tail -n 40; exit 1; }
 report="$(find "${FRESH}/reports/trivy" -name trivy.json)"
 python3 -c 'import json, sys; json.load(open(sys.argv[1]))["counts"]' "${report}"
 grep -q 'aquasec/trivy' "$(dirname "${report}")/summary.md"
