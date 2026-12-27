@@ -8,17 +8,21 @@ SKILLS_REF := uvx --python 3.13 --from 'git+https://github.com/agentskills/agent
 FORMATTED := '**/*.md' '.github/**/*.yml' '.github/plugin/*.json' '.agents/plugins/*.json' '.claude-plugin/*.json' '.codex-plugin/*.json' package.json 'tests/*.mjs'
 VERSION ?= $(shell node -p 'require("./package.json").version')
 
-.PHONY: check lint test format scanner secrets scan-secrets push dist
+.PHONY: check lint test e2e format scanner secrets scan-secrets push dist
 
 check: lint test secrets
 
 lint:
 	$(PRETTIER) --check $(FORMATTED)
 	$(SKILLS_REF) validate skills/mamori
-	find skills/mamori/scripts -name '*.sh' -exec shellcheck --severity=warning {} +
+	find skills/mamori/scripts tests/e2e -name '*.sh' -exec shellcheck --severity=warning {} +
 
 test:
 	node --test tests/*.test.mjs
+
+# Needs root, systemd and a disposable machine (CI): LUKS on a file container with a local Tang server.
+e2e:
+	sudo bash tests/e2e/volume.sh
 
 format:
 	$(PRETTIER) --write $(FORMATTED)
