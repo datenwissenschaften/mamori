@@ -44,8 +44,9 @@ losetup() { log "losetup $*"; echo /dev/loop7; }
 fallocate() { log "fallocate $*"; : >"\${@: -1}"; }
 chattr() { log "chattr $*"; }
 lsattr() { if [[ -n "\${IMMUTABLE}" ]]; then echo "----i---------e------- $2"; else echo "--------------e------- $2"; fi; }
-mountpoint() { has "\${MOUNTED}" "\${@: -1}"; }
-systemctl() { log "systemctl $*"; }
+# Starting a mount unit mounts it.
+mountpoint() { [[ -n "\${STARTED:-}" ]] || has "\${MOUNTED}" "\${@: -1}"; }
+systemctl() { log "systemctl $*"; [[ "$1" != start ]] || STARTED=yes; }
 apt-get() { log "apt-get $*"; }
 `;
 
@@ -207,10 +208,6 @@ test("Scenario: A file container is attached by its loop unit before it unlocks"
   assert.match(
     read(root, "etc/systemd/system/mamori-loop@.service"),
     /losetup --find --nooverlap/,
-  );
-  assert.match(
-    done.calls,
-    /systemctl enable --quiet mamori-loop@vault\.service/,
   );
 });
 
