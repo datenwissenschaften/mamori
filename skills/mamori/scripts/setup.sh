@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Runs on the admin machine: copies harden.sh to a machine and runs it with the trusted networks and every peer trusted.
-# Usage: setup.sh [--ssh-from=<trusted|network,...>] <ssh-alias> <reboot-time HH:MM> <open-ports, e.g. 80,443, or none> <trusted-networks, e.g. 198.51.100.0/24,10.0.0.0/24> [<peer-alias>...]
-# --ssh-from closes SSH to everyone but the trusted addresses and the networks listed; see harden.sh.
+# Usage: setup.sh [--ssh-from=<trusted|network,...>|--ssh-only-from=<network,...>] <ssh-alias> <reboot-time HH:MM> <open-ports, e.g. 80,443, or none> <trusted-networks, e.g. 198.51.100.0/24,10.0.0.0/24> [<peer-alias>...]
+# --ssh-from closes SSH to everyone but the trusted addresses and the networks listed, --ssh-only-from to everyone but
+# the networks listed; see harden.sh.
 # To post the status report, set MAMORI_REPORT_URL and pass the token on stdin, never as an argument:
 #   vault-command | MAMORI_REPORT_URL=https://evidence.example.com/api/evidence setup.sh <ssh-alias> ...
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ssh_from=()
-if [[ "${1:-}" == --ssh-from=* ]]; then
+if [[ "${1:-}" == --ssh-from=* || "${1:-}" == --ssh-only-from=* ]]; then
     ssh_from=("$1")
     shift
 fi

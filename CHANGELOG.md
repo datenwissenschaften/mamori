@@ -4,6 +4,10 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+### Added
+
+- `--ssh-only-from=<networks>` for `harden.sh` and `setup.sh` leaves SSH to the networks listed, for example the WireGuard network and the Docker bridge. A trusted address outside them, such as a peer's public address, keeps its rule for every port and stays in the CrowdSec, fail2ban and sshd penalty allowlists, but loses SSH through a deny rule prepended before its own (`ufw prepend deny from <address> to any port 22 proto tcp`). The lockout check counts only the networks listed. A run without the option deletes the deny rules again. See [the plan](docs/ssh-only-from-plan.md).
+
 ## [2.6.0] - 2026-12-27
 
 The first of four releases toward a security stack on a host: an encrypted volume, the stack installers, the Mamori agent with its scans, and the maintenance lock. See [the plan](docs/stack-and-agent-plan.md).

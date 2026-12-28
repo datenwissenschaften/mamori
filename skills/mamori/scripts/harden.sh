@@ -2,8 +2,9 @@
 # Runs on one machine as root (Debian, Ubuntu or Raspberry Pi OS; amd64, arm64 or armhf): keys-only SSH, a firewall,
 # CrowdSec with its nftables bouncer and fail2ban, security updates that reboot at a set time, and a status report.
 # Trusted addresses (the fleet and the admin network) are never banned and reach every port.
-# SSH is open to everyone, or with --ssh-from only to the trusted addresses (=trusted) plus the networks listed.
-# Usage: harden.sh [--ssh-from=<trusted|network,...>] <reboot-time HH:MM> <open-ports, e.g. 80,443,53, or none> <trusted address-or-network>...
+# SSH is open to everyone, or with --ssh-from only to the trusted addresses (=trusted) plus the networks listed, or with
+# --ssh-only-from only to the networks listed: trusted addresses outside them keep every other port but lose SSH.
+# Usage: harden.sh [--ssh-from=<trusted|network,...>|--ssh-only-from=<network,...>] <reboot-time HH:MM> <open-ports, e.g. 80,443,53, or none> <trusted address-or-network>...
 set -euo pipefail
 
 readonly REPOSITORY_SCRIPT=https://install.crowdsec.net
@@ -288,6 +289,23 @@ firewall_rules() {
         for port in ${ports//,/ }; do echo "allow ${port}"; done
     fi
     for entry in "$@"; do echo "allow from ${entry}"; done
+    ((ssh_only == 1)) || return 0
+    # UFW keeps the first matching rule, so the deny sorts before the trusted address's rule for every port.
+    for entry in $(outside_networks "${ssh_from}" "$@"); do
+        echo "prepend deny from ${entry} to any port ${SSH_PORT%/*} proto tcp"
+    done
+}
+
+# The entries that lie in none of the comma-separated networks of their own address family.
+outside_networks() {
+    python3 -I -c '
+import ipaddress, sys
+networks = [ipaddress.ip_network(network) for network in sys.argv[1].split(",")]
+for entry in sys.argv[2:]:
+    inside = ipaddress.ip_network(entry)
+    if not any(inside.version == network.version and inside.subnet_of(network) for network in networks):
+        print(entry)
+' "$@"
 }
 
 configure_firewall() {
@@ -302,9 +320,9 @@ configure_firewall() {
     # UFW keeps a rule until it is deleted, so a network or port the new run leaves out would stay open. The new
     # rules come first, so no source loses SSH in between.
     while read -r rule; do
-        if [[ "${rule}" == allow* ]] && ! grep -xF "${rule}" <<<"${rules}" >/dev/null; then
+        if [[ "${rule}" == allow* || "${rule}" == prepend* ]] && ! grep -xF "${rule}" <<<"${rules}" >/dev/null; then
             # shellcheck disable=SC2086 # each rule is a list of ufw arguments
-            ufw delete ${rule} >/dev/null
+            ufw delete ${rule#prepend } >/dev/null
         fi
     done <<<"${previous}"
     ufw --force enable >/dev/null
@@ -416,11 +434,13 @@ sys.exit(1 if peers and not any(peer in network for peer in peers for network in
 }
 
 main() {
-    ssh_from=""
-    if [[ "${1:-}" == --ssh-from=* ]]; then
-        ssh_from="${1#--ssh-from=}"
+    ssh_from="" ssh_only=0
+    if [[ "${1:-}" == --ssh-from=* || "${1:-}" == --ssh-only-from=* ]]; then
+        [[ "$1" != --ssh-only-from=* ]] || ssh_only=1
+        ssh_from="${1#*=}"
         shift
         [[ -n "${ssh_from}" ]] || die "pass --ssh-from=trusted or the networks that may reach SSH, comma-separated"
+        [[ "${ssh_only}${ssh_from}" != 1trusted ]] || die "pass --ssh-only-from the networks that may reach SSH, comma-separated"
     fi
     (($# > 2)) || die "pass the reboot time, the open ports and the trusted addresses and networks"
     local reboot_time="$1" ports="$2"
@@ -434,7 +454,12 @@ main() {
             python3 -I -c 'import ipaddress, sys; [ipaddress.ip_network(entry) for entry in sys.argv[1].split(",")]' "${ssh_from}" ||
             die "pass --ssh-from=trusted or networks without host bits, comma-separated"
     fi
-    [[ -z "${ssh_from}" ]] || refuse_lockout "$@"
+    # With --ssh-only-from a session from a trusted address outside the networks would be cut off too.
+    if ((ssh_only == 1)); then
+        refuse_lockout
+    elif [[ -n "${ssh_from}" ]]; then
+        refuse_lockout "$@"
+    fi
     export DEBIAN_FRONTEND=noninteractive
     install_packages fail2ban python3-systemd ufw unattended-upgrades
     configure_sshd "$@"
