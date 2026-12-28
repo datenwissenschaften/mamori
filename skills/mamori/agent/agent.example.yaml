@@ -3,8 +3,7 @@
 version: 1
 name: host-a # the name reports use
 stack_root: /srv/mamori # the encrypted volume's mountpoint; jobs refuse to run while it is not mounted
-memory_gate_gb: 4 # Greenbone starts only with more memory available than this
-pause: # workloads stopped around a job: argv lists, no shell
+pause: # workloads a job may stop around itself: argv lists, no shell. No shipped scan pauses anything.
   - name: example-app
     ready: [/usr/bin/test, "!", -e, /var/lib/example-app/busy] # exit 0 when it may stop now
     stop: [/usr/bin/dokku, ps:scale, example-app, web=0]
@@ -12,11 +11,6 @@ pause: # workloads stopped around a job: argv lists, no shell
     max_wait_minutes: 180
 jobs:
   trivy: {}
-  netscan:
+  netscan: # the external vulnerability check, monthly
     targets_file: /etc/mamori/scan-targets # one address or network per line
     nuclei_rate: 30
-  greenbone:
-    targets_file: /etc/mamori/scan-targets
-    watchdog_gb: 2
-    max_hours: 18
-    pause: [example-app]

@@ -1,6 +1,6 @@
 # Evidence API, contract v1
 
-Mamori's status report, and from 2.8.0 its collectors, post evidence to an API the owner runs. This is the whole contract a receiver must meet. The schema is [contracts/evidence-v1.schema.json](../contracts/evidence-v1.schema.json), and [contracts/examples](../contracts/examples) holds one conformance fixture per category.
+Mamori's status report, and from 3.2.0 its collectors, post evidence to an API the owner runs. This is the whole contract a receiver must meet. The schema is [contracts/evidence-v1.schema.json](../contracts/evidence-v1.schema.json), and [contracts/examples](../contracts/examples) holds one conformance fixture per category.
 
 ## Request
 
@@ -35,20 +35,22 @@ Receivers render `summary` as untrusted Markdown: no raw HTML, and no link or im
 
 ## Categories
 
-| Category                  | Kind     | Cadence                                      | Counts or facts                                                          |
-| ------------------------- | -------- | -------------------------------------------- | ------------------------------------------------------------------------ |
-| `patching`                | evidence | daily                                        | `security`, `other`                                                      |
-| `backup-<job>`            | evidence | daily, dated by the last successful snapshot | `last_run_failed`, `restore_test_ok` (when tested)                       |
-| `uptime`                  | evidence | daily                                        | `monitors`, one count per status                                         |
-| `uptime-monitors`         | status   | hourly                                       | facts `{monitors: [{name, domain, status, day_percent, month_percent}]}` |
-| `wazuh`                   | evidence | daily, while alerts are written              | `alerts`, `events`                                                       |
-| `wazuh-alerts`            | status   | hourly                                       | facts `{since, total, events, by_level, by_agent, rules, per_agent}`     |
-| `trivy`, `nmap`, `nuclei` | evidence | weekly                                       | counts by severity; targets per image or host                            |
-| `greenbone`               | evidence | monthly                                      | counts by severity; targets per host                                     |
-| `mamori-status-<name>`    | evidence | every 6 hours                                | from `status.sh`: every number and flag of the report                    |
-| `updates-<name>`          | evidence | per update run                               | `updated`, `held`, `rolled_back`, `broken`, `deferred`, `up_to_date`     |
+| Category               | Kind     | Cadence                                      | Counts or facts                                                          |
+| ---------------------- | -------- | -------------------------------------------- | ------------------------------------------------------------------------ |
+| `patching`             | evidence | daily                                        | `security`, `other`                                                      |
+| `backup-<job>`         | evidence | daily, dated by the last successful snapshot | `last_run_failed`, `restore_test_ok` (when tested)                       |
+| `uptime`               | evidence | daily                                        | `monitors`, one count per status                                         |
+| `uptime-monitors`      | status   | hourly                                       | facts `{monitors: [{name, domain, status, day_percent, month_percent}]}` |
+| `wazuh`                | evidence | daily, while alerts are written              | `alerts`, `events`                                                       |
+| `wazuh-alerts`         | status   | hourly                                       | facts `{since, total, events, by_level, by_agent, rules, per_agent}`     |
+| `trivy`                | evidence | weekly                                       | counts by severity; targets per image                                    |
+| `nmap`, `nuclei`       | evidence | monthly                                      | counts by severity; targets per host                                     |
+| `mamori-status-<name>` | evidence | every 6 hours                                | from `status.sh`: every number and flag of the report                    |
+| `updates-<name>`       | evidence | per update run                               | `updated`, `held`, `rolled_back`, `broken`, `deferred`, `up_to_date`     |
 
 Severity counts use `critical`, `high`, `medium`, `low`, `info` and `unknown`.
+
+`nmap` and `nuclei` together are the monthly external vulnerability check. Until 3.0.0 Mamori also sent `greenbone` (monthly, the same shape); it sends it no more, and a receiver keeps the rows it stored. The schema names no categories, so dropping one needs no receiver change and the contract stays v1.
 
 ## Versioning
 

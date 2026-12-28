@@ -1,8 +1,8 @@
 [Unit]
-Description=Mamori netscan scan, weekly on Sunday
+Description=Mamori netscan, the external vulnerability check, on the first Sunday of the month
 
 [Timer]
-OnCalendar=Sun *-*-* 02:00:00
+OnCalendar=Sun *-*-01..07 02:00:00
 Persistent=true
 RandomizedDelaySec=5min
 Unit=mamori-job@netscan.service

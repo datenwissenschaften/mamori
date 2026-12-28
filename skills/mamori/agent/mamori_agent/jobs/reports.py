@@ -132,11 +132,8 @@ def nmap(folder: Path) -> Counter[str]:
     return _write(folder, "nmap", {"tool": "nmap", "hosts": hosts, "public_checks": checks, "counts": total}, lines)
 
 
-def _findings(items: list[Item], line: str, score: str | None = None) -> list[str]:
-    def rank(item: Item) -> tuple[int, float]:
-        return SEVERITIES.index(item["severity"]), -float(item[score]) if score else 0.0
-
-    ranked = sorted((i for i in items if i["severity"] in FINDINGS), key=rank)
+def _findings(items: list[Item], line: str) -> list[str]:
+    ranked = sorted((i for i in items if i["severity"] in FINDINGS), key=lambda i: SEVERITIES.index(i["severity"]))
     return ["", "## Findings (critical to medium)", ""] + ([line.format(**i) for i in ranked] or ["- none"])
 
 
@@ -178,27 +175,3 @@ def trivy(folder: Path) -> Counter[str]:
     rows = {str(i["image"]): i["counts"] for i in images}
     lines = [f"# trivy image scan ({folder.name})", "", *_table("image", rows, total)]
     return _write(folder, "trivy", {"tool": "trivy", "images": images, "counts": total}, lines)
-
-
-def greenbone(folder: Path) -> Counter[str]:
-    """greenbone.xml, a GMP report export."""
-    results = []
-    for result in ET.parse(folder / "greenbone.xml").getroot().iter("result"):
-        nvt, host = result.find("nvt"), result.findtext("host")
-        if nvt is None or host is None:
-            continue
-        score = float(result.findtext("severity") or 0)
-        results.append(
-            {
-                "host": host.strip(),
-                "port": result.findtext("port"),
-                "oid": nvt.get("oid"),
-                "name": result.findtext("nvt/name") or result.findtext("name"),
-                "cvss": score,
-                "severity": cvss_severity(score),
-            }
-        )
-    total = Counter(str(r["severity"]) for r in results)
-    lines = [f"# Greenbone full and fast ({folder.name})", "", *_table("host", _by(results, "host"), total)]
-    lines += _findings(results, "- {severity} ({cvss}): {name} on {host} {port}", "cvss")
-    return _write(folder, "greenbone", {"tool": "greenbone", "results": results, "counts": total}, lines)
