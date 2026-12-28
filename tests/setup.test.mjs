@@ -57,3 +57,15 @@ test("setup.sh without --ssh-from runs harden.sh as before", () => {
     /harden\.sh '04:00' '80,443' '198\.51\.100\.0\/24' '203\.0\.113\.10'$/,
   );
 });
+
+test("setup.sh passes --ssh-only-from on to harden.sh", () => {
+  const { status, stderr, harden } = setup(
+    "--ssh-only-from=198.51.100.0/24",
+    ...RUN,
+  );
+  assert.equal(status, 0, stderr);
+  assert.match(
+    harden,
+    /harden\.sh '--ssh-only-from=198\.51\.100\.0\/24' '04:00' '80,443' '198\.51\.100\.0\/24' '203\.0\.113\.10'$/,
+  );
+});

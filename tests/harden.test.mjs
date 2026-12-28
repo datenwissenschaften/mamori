@@ -851,3 +851,80 @@ test("a foreign public SSH rule is fine without --ssh-from", () => {
   });
   assert.equal(status, 0, stderr);
 });
+
+const SSH_ONLY = [`--ssh-only-from=${ADMIN_NETWORK}`, ...ARGS];
+const sshDenied = (calls, entry) =>
+  calls.includes(`ufw prepend deny from ${entry} to any port 22 proto tcp`);
+
+test("--ssh-only-from keeps a trusted address outside the networks off SSH and on every other port", () => {
+  const root = server();
+  const { status, stderr, calls } = harden(root, {
+    ...healthy,
+    args: SSH_ONLY,
+  });
+  assert.equal(status, 0, stderr);
+  assert.ok(!sshOpenToEveryone(calls), calls.join("\n"));
+  assert.ok(
+    calls.includes(`ufw allow from ${ADMIN_NETWORK} to any port 22 proto tcp`),
+    calls.join("\n"),
+  );
+  assert.ok(!sshDenied(calls, ADMIN_NETWORK), calls.join("\n"));
+  for (const peer of PEERS) {
+    assert.ok(sshDenied(calls, peer), calls.join("\n"));
+    assert.ok(calls.includes(`ufw allow from ${peer}`), peer);
+  }
+  assert.match(
+    read(root, "etc/fail2ban/jail.d/zz-mamori-allowlist.local"),
+    /203\.0\.113\.10/,
+  );
+});
+
+test("--ssh-only-from writes no deny for a trusted address inside a listed network", () => {
+  const { status, stderr, calls } = harden(server(), {
+    ...healthy,
+    args: [`--ssh-only-from=${ADMIN_NETWORK},203.0.113.0/24`, ...ARGS],
+  });
+  assert.equal(status, 0, stderr);
+  assert.ok(
+    !calls.some((call) => call.startsWith("ufw prepend deny")),
+    calls.join("\n"),
+  );
+});
+
+test("--ssh-only-from stops before any change when the only session comes from a trusted peer outside the networks", () => {
+  const { status, stderr, calls } = harden(server(), {
+    ...healthy,
+    args: SSH_ONLY,
+    sshPeers: "0      0      192.0.2.5:22 203.0.113.10:50422",
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, /lock/);
+  assert.deepEqual(calls, []);
+});
+
+test("a run without --ssh-only-from rolls it back: the deny rules go and SSH is public again", () => {
+  const root = server();
+  harden(root, { ...healthy, args: SSH_ONLY });
+  const { status, stderr, calls } = harden(root, healthy);
+  assert.equal(status, 0, stderr);
+  assert.ok(sshOpenToEveryone(calls));
+  assert.deepEqual(
+    calls.filter((call) => call.startsWith("ufw delete ")),
+    [
+      `ufw delete allow from ${ADMIN_NETWORK} to any port 22 proto tcp`,
+      ...PEERS.map(
+        (peer) => `ufw delete deny from ${peer} to any port 22 proto tcp`,
+      ),
+    ],
+  );
+});
+
+for (const value of ["trusted", "example.com", "10.0.0.1/8", ""])
+  test(`--ssh-only-from=${value} is rejected before anything changes`, () => {
+    const { status, calls } = harden(server(), {
+      ...healthy,
+      args: [`--ssh-only-from=${value}`, ...ARGS],
+    });
+    assert.equal(status, 1);
+    assert.deepEqual(calls, []);
+  });
