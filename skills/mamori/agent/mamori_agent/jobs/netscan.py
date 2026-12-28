@@ -1,4 +1,5 @@
-"""nmap with the vulners script over the scan targets, then nuclei on the open ports nmap found, weekly.
+"""nmap with the vulners script over the scan targets, then nuclei on the open ports nmap found, monthly: the
+external vulnerability check of the internet-facing hosts.
 
 Peers are other machines that check this fleet's public ports from outside (a forced-command ssh key that prints
 nmap XML), so a scan from inside never trips the targets' own CrowdSec or fail2ban. nuclei runs from an image pinned

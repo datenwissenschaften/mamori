@@ -4,9 +4,23 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
+The next release is 3.0.0: it removes a stack and a job that 2.6.0 shipped. See [upgrading to 3.0.0](docs/upgrading-to-3.0.0.md).
+
+### Removed
+
+- **Breaking:** Greenbone Community Edition. `install.sh greenbone`, the agent's `greenbone` job (memory gate, watchdog, pause), `mamori-greenbone.timer`, the `memory_gate_gb` and `jobs.greenbone` keys, and the `greenbone` evidence category and fixture are gone. It needed about 7 GB of memory and an hour of feed sync per run; ISO/IEC 27001 A.8.8 needs a vulnerability management process, which Wazuh's vulnerability detection on the agents, Trivy and `netscan` already cover. A 3.0.0 agent refuses a configuration that still names Greenbone and says what to delete.
+
 ### Added
 
 - `--ssh-only-from=<networks>` for `harden.sh` and `setup.sh` leaves SSH to the networks listed, for example the WireGuard network and the Docker bridge. A trusted address outside them, such as a peer's public address, keeps its rule for every port and stays in the CrowdSec, fail2ban and sshd penalty allowlists, but loses SSH through a deny rule prepended before its own (`ufw prepend deny from <address> to any port 22 proto tcp`). The lockout check counts only the networks listed. A run without the option deletes the deny rules again. See [the plan](docs/ssh-only-from-plan.md).
+- `stack/retire-greenbone.sh <stack-root> [--delete]` retires the Greenbone stack of 2.6.0: without `--delete` it stops the containers and lists the images, volumes, stack folder and admin password file it would remove; with `--delete` it removes them. Exported reports in `<stack-root>/reports/greenbone/` stay as evidence. It refuses while the Greenbone timer is still installed or the stack root is not mounted.
+- `agent.sh` stops and deletes the timers of removed jobs (`mamori-greenbone.timer`).
+- The design principle in the README and the plan: the smallest tool that meets the need, what already runs first, and a written reason for every heavy component. The plan's [weight review](docs/stack-and-agent-plan.md#weight-review-proposal-owner-decides) proposes lighter options for the Wazuh indexer and dashboard, CISO Assistant and its qdrant, and the planned review container, update execution and restore test, for the owner to decide.
+
+### Changed
+
+- `netscan` (nmap with vulners, then nuclei) is the documented external vulnerability check and runs on the first Sunday of the month instead of every Sunday. Its `nmap` and `nuclei` evidence is monthly; the evidence contract stays v1.
+- The releases planned as 2.7.0 to 2.9.0 are now 3.1.0 to 3.3.0, with the same content.
 
 ## [2.6.0] - 2026-12-27
 

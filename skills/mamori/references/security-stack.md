@@ -1,6 +1,6 @@
 # Security stack
 
-A stack host runs the security tools for a machine or a small fleet: Wazuh, CISO Assistant, Greenbone, Trivy, nmap and nuclei, on an encrypted volume, driven by the Mamori agent. The plan is [docs/stack-and-agent-plan.md](https://github.com/datenwissenschaften/mamori/blob/main/docs/stack-and-agent-plan.md).
+A stack host runs the security tools for a machine or a small fleet: Wazuh, CISO Assistant, Trivy, nmap and nuclei, on an encrypted volume, driven by the Mamori agent. The plan is [docs/stack-and-agent-plan.md](https://github.com/datenwissenschaften/mamori/blob/main/docs/stack-and-agent-plan.md).
 
 ## Maintenance lock
 
@@ -41,9 +41,9 @@ Check a real boot on a VM or a Raspberry Pi before relying on it: CI proves the 
 
 ## Stacks
 
-`install.sh <wazuh|ciso-assistant|greenbone|trivy> <stack-root>` puts one stack into `<stack-root>/<stack>` on the mounted volume, and refuses a stack root that is not mounted:
+`install.sh <wazuh|ciso-assistant|trivy> <stack-root>` puts one stack into `<stack-root>/<stack>` on the mounted volume, and refuses a stack root that is not mounted:
 
-- `compose.base.yaml` is upstream's file at a pinned version, checked by SHA-256 (Wazuh's single-node release archive, CISO Assistant's release tag, Greenbone's published file), or Mamori's own for Trivy. A changed or tampered upstream file fails the install.
+- `compose.base.yaml` is upstream's file at a pinned version, checked by SHA-256 (Wazuh's single-node release archive, CISO Assistant's release tag), or Mamori's own for Trivy. A changed or tampered upstream file fails the install.
 - `compose.mamori.yaml` is generated: every service pinned by digest (`image:tag@sha256:…`, `pull_policy: missing`), and on a fresh install every named volume bound into `data/`, so nothing lands in `/var/lib/docker` on the root disk. Services behind a profile stay opt-in and unpinned.
 - `compose.host.yaml` is the host's own, private file: ports bound to an address, limits, hostnames. Mamori never writes it. It is not called `compose.override.yaml`, which Compose would also load with a hand-built `docker-compose.yml` during an adoption.
 - Run a stack with `docker compose -f compose.base.yaml -f compose.mamori.yaml -f compose.host.yaml up -d`, or set `COMPOSE_FILE=compose.base.yaml:compose.mamori.yaml:compose.host.yaml` in the shell.
@@ -52,8 +52,19 @@ A fresh install pulls the images and starts nothing. Before the first start:
 
 - **Wazuh:** the installer sets `vm.max_map_count` and creates the certificates with upstream's generator. Change the default passwords of the indexer and API users as [Wazuh's Docker guide](https://documentation.wazuh.com/current/deployment-options/docker/wazuh-container.html) describes, before the stack is reachable.
 - **CISO Assistant:** set `CISO_ASSISTANT_URL` and `ALLOWED_HOSTS` in `compose.host.yaml`, start it and create the first superuser with `docker compose … exec backend poetry run python manage.py createsuperuser`.
-- **Greenbone:** the agent starts and stops it for each scan; it needs no start of its own. Its first feed load takes hours.
 
 ### Adopting a stack built by hand
 
 `install.sh <stack> <stack-root> adopt` takes over a stack that runs from its own compose files in `<stack-root>/<stack>`. It finds the project from the running containers, pins the images they run, renders the old and the new configuration and compares them. While they differ it fails and names the differing paths, never their values. Move those settings into `compose.host.yaml` and run it again until it passes. Adopt never starts or stops a container and leaves the old files in place; switch to the new files at the next restart.
+
+## Vulnerability management without Greenbone
+
+ISO/IEC 27001 A.8.8 asks for a process that finds, rates and fixes technical vulnerabilities, not for a particular scanner. Three light parts cover it: Wazuh's vulnerability detection on the agents (endpoints and servers), Trivy over every container image (weekly), and the agent's `netscan` job (nmap with vulners, then nuclei) as the external check of the internet-facing hosts (monthly). Greenbone needed about 7 GB of memory and an hour of feed sync per run, and left in 3.0.0.
+
+A host that installed Greenbone with 2.6.0 retires it once, in this order:
+
+1. Delete `memory_gate_gb` and `jobs.greenbone` from `/etc/mamori/agent.yaml`: the 3.0.0 agent refuses to start while they are there, and says so.
+2. Run `agent.sh`: it installs the new agent and removes `mamori-greenbone.timer`.
+3. Run `retire-greenbone.sh <stack-root>`: it stops the stack and lists the images, volumes, folder and password file `--delete` would remove. Check the list, then run `retire-greenbone.sh <stack-root> --delete`.
+
+The reports in `<stack-root>/reports/greenbone/` stay, as evidence of the scans that ran. Remove the Greenbone admin password from the vault when the stack is gone.

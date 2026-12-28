@@ -119,6 +119,12 @@ def missing_key(world: World, key: str) -> Path:
     return config_file(world, "\n".join(line for line in VALID.split("\n") if not line.startswith(key)))
 
 
+@given(parsers.parse('a configuration file from 2.6.0 with "{key}"'), target_fixture="config_path")
+def greenbone_key(world: World, key: str) -> Path:
+    line = {"memory_gate_gb": "memory_gate_gb: 4\n", "jobs.greenbone": "  greenbone:\n    targets_file: /x\n"}[key]
+    return config_file(world, VALID + line)
+
+
 @when("the agent loads it")
 def loads(world: World, config_path: Path) -> None:
     try:
@@ -318,5 +324,5 @@ def test_the_example_configuration_loads(tmp_path: Path) -> None:
     path.write_text(example.read_text())
     path.chmod(0o600)
     config = load(path, owner=os.getuid())
-    assert config.jobs.greenbone is not None
-    assert config.jobs.greenbone.pause == ("example-app",)
+    assert config.jobs.netscan is not None
+    assert config.pause[0].name == "example-app"

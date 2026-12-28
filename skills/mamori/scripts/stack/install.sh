@@ -7,10 +7,10 @@
 # A fresh install pulls the images and starts nothing. adopt takes over a stack built by hand: it pins the images
 # that run, renders the old and the new configuration and fails, naming only the differing paths, until they match.
 # It never starts or stops a container, and the old compose files stay in place.
-# Usage: install.sh <wazuh|ciso-assistant|greenbone|trivy> <stack-root> [adopt]
+# Usage: install.sh <wazuh|ciso-assistant|trivy> <stack-root> [adopt]
 set -euo pipefail
 
-readonly STACKS=" wazuh ciso-assistant greenbone trivy "
+readonly STACKS=" wazuh ciso-assistant trivy "
 readonly HAND_BUILT=(compose.yaml compose.yml docker-compose.yml docker-compose.yaml)
 readonly WAZUH_SYSCTL=/etc/sysctl.d/91-mamori-wazuh.conf
 readonly WAZUH_SYSCTL_RULES="vm.max_map_count = 262144"
@@ -21,7 +21,7 @@ die() {
 }
 
 usage() {
-    die "Usage: install.sh <wazuh|ciso-assistant|greenbone|trivy> <stack-root> [adopt]"
+    die "Usage: install.sh <wazuh|ciso-assistant|trivy> <stack-root> [adopt]"
 }
 
 compose_files() {

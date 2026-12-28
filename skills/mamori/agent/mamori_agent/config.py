@@ -48,18 +48,9 @@ class NetscanJob:
 
 
 @dataclasses.dataclass(frozen=True)
-class GreenboneJob:
-    targets_file: str
-    watchdog_gb: float = 2
-    max_hours: int = 18
-    pause: tuple[str, ...] = ()
-
-
-@dataclasses.dataclass(frozen=True)
 class Jobs:
     trivy: TrivyJob | None = None
     netscan: NetscanJob | None = None
-    greenbone: GreenboneJob | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -67,7 +58,6 @@ class Config:
     version: int
     name: str
     stack_root: str
-    memory_gate_gb: float = 4
     pause: tuple[Hook, ...] = ()
     jobs: Jobs = Jobs()
 
@@ -114,7 +104,13 @@ def load(path: Path = PATH, owner: int = 0) -> Config:
     info = path.stat()
     if info.st_uid != owner or info.st_mode & 0o777 != 0o600:
         raise ConfigError(f"{path} must belong to root with mode 600")
-    config = build(Config, yaml.safe_load(path.read_text(encoding="utf-8")))
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and ("memory_gate_gb" in data or "greenbone" in (data.get("jobs") or {})):
+        raise ConfigError(
+            "Greenbone was removed in 3.0.0: delete memory_gate_gb and jobs.greenbone, run agent.sh, then "
+            "retire-greenbone.sh (https://github.com/datenwissenschaften/mamori/blob/main/docs/upgrading-to-3.0.0.md)"
+        )
+    config = build(Config, data)
     if config.version != 1:
         raise ConfigError("version must be 1")
     if not os.path.isabs(config.stack_root):
@@ -122,6 +118,4 @@ def load(path: Path = PATH, owner: int = 0) -> Config:
     names = [hook.name for hook in config.pause]
     if len(set(names)) != len(names):
         raise ConfigError("pause hooks need unique names")
-    if config.jobs.greenbone and set(config.jobs.greenbone.pause) - set(names):
-        raise ConfigError("jobs.greenbone.pause names a hook that pause does not define")
     return config
