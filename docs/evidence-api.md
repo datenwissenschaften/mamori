@@ -1,6 +1,6 @@
 # Evidence API, contract v1
 
-Mamori's status report, and from 3.2.0 its collectors, post evidence to an API the owner runs. This is the whole contract a receiver must meet. The schema is [contracts/evidence-v1.schema.json](../contracts/evidence-v1.schema.json), and [contracts/examples](../contracts/examples) holds one conformance fixture per category.
+Mamori's status report posts evidence to an API the owner runs. This is the whole contract a receiver must meet. The schema is [contracts/evidence-v1.schema.json](../contracts/evidence-v1.schema.json), and [contracts/examples](../contracts/examples) holds one conformance fixture per category.
 
 ## Request
 

@@ -4,7 +4,9 @@ All notable changes to the Mamori skill are documented here. The format follows 
 
 ## [Unreleased]
 
-The next release is 3.0.0: it removes a stack and a job that 2.6.0 shipped. See [upgrading to 3.0.0](docs/upgrading-to-3.0.0.md).
+## [3.0.0] - 2026-12-30
+
+This release removes a stack and a job that 2.6.0 shipped, and it is the last one of the security stack plan. See [upgrading to 3.0.0](docs/upgrading-to-3.0.0.md).
 
 ### Removed
 
@@ -20,7 +22,7 @@ The next release is 3.0.0: it removes a stack and a job that 2.6.0 shipped. See 
 ### Changed
 
 - `netscan` (nmap with vulners, then nuclei) is the documented external vulnerability check and runs on the first Sunday of the month instead of every Sunday. Its `nmap` and `nuclei` evidence is monthly; the evidence contract stays v1.
-- The releases planned as 2.7.0 to 2.9.0 are now 3.1.0 to 3.3.0, with the same content.
+- The releases planned as 2.7.0 to 2.9.0 (updates with an AI review, evidence collectors, ISMS templates and register prefill) are dropped. They cost more to build and maintain than they save.
 
 ## [2.6.0] - 2026-12-27
 
@@ -137,7 +139,8 @@ The first of four releases toward a security stack on a host: an encrypted volum
 - Example scripts that harden a server with CrowdSec, its nftables bouncer and fail2ban, and that add a TSIG secondary to NSD, with tests.
 - Claude Code, Codex, and GitHub Copilot plugin manifests and marketplaces.
 
-[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v2.6.0...HEAD
+[Unreleased]: https://github.com/datenwissenschaften/mamori/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/datenwissenschaften/mamori/compare/v2.6.0...v3.0.0
 [2.6.0]: https://github.com/datenwissenschaften/mamori/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/datenwissenschaften/mamori/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/datenwissenschaften/mamori/compare/v2.3.0...v2.4.0
