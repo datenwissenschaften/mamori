@@ -34,4 +34,4 @@ Run these as root on the stack host, with the encrypted volume mounted, while no
 
 - **Exported reports.** `<stack-root>/reports/greenbone/<date>/` (`greenbone.xml`, `greenbone.json`, `summary.md`, `containers.log`) is outside the stack folder, and neither step touches it. Keep it as the evidence of the scans that ran, under the retention your ISMS sets for scan reports.
 - **Evidence already posted.** A receiver keeps its `greenbone` rows. The evidence contract stays v1: its schema lists no categories, so a sender that stops sending one needs no receiver change.
-- **Pause hooks** in the agent, for the updates planned in 3.1.0.
+- **Pause hooks** in the agent.

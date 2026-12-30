@@ -1,5 +1,7 @@
 # 2.6.0 to 3.3.0: stack and agent plan
 
+> **Closed on 2026-12-30.** 2.6.0 and 3.0.0 are released. The parts below marked 3.1.0 to 3.3.0 (updates with an AI review, evidence collectors, ISMS templates and register prefill) are dropped: they cost more to build and maintain than they save. The text stays as the record of the decisions.
+
 Mamori grows from hardening into a small security operations kit for one host or a small fleet:
 
 - an encrypted data volume;

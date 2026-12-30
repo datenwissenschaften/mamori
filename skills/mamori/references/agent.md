@@ -1,6 +1,6 @@
 # Agent
 
-The Mamori agent runs on a stack host as `mamori-agent.service`. Everything that runs on a schedule, holds state or decides goes through it: scans now, updates from 3.1.0, collectors from 3.2.0. Installers stay shell scripts; the agent drives the host behind one API.
+The Mamori agent runs on a stack host as `mamori-agent.service`. Everything that runs on a schedule, holds state or decides goes through it: the scans. Installers stay shell scripts; the agent drives the host behind one API.
 
 ## API
 
@@ -22,7 +22,7 @@ sudo curl --fail --silent --unix-socket /run/mamori/agent.sock -X POST 'http://a
 - **Mounted volume.** A job runs only while `stack_root` is a mounted file system; otherwise it is refused before it writes anything.
 - **Maintenance lock.** A scan holds the lock shared for its whole run and is refused while an update or a reboot holds it exclusively.
 - **One at a time.** The same job never runs twice at once.
-- **Pause hooks.** A job that needs memory or quiet pauses workloads first (no shipped scan does; 3.1.0's updates will): `ready` must exit 0 within `max_wait_minutes` before `stop` runs, and `start` runs after the job, also when it failed. A marker is written before `stop` and removed after `start` succeeded, so a run killed in between is resumed by the next agent start or the unit's `ExecStopPost`.
+- **Pause hooks.** A job that needs memory or quiet pauses workloads first (no shipped scan does): `ready` must exit 0 within `max_wait_minutes` before `stop` runs, and `start` runs after the job, also when it failed. A marker is written before `stop` and removed after `start` succeeded, so a run killed in between is resumed by the next agent start or the unit's `ExecStopPost`.
 
 ## Scan jobs
 

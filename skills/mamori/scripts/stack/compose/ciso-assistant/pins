@@ -1,4 +1,4 @@
-# Pinned images, service=image:tag@sha256:digest. A Mamori release moves them; from 3.1.0 the agent's updates do.
+# Pinned images, service=image:tag@sha256:digest. A Mamori release moves them.
 backend=ghcr.io/intuitem/ciso-assistant-community/backend:v4.5.0@sha256:dea0c18bb367a61e414db1c09e31ad2eb4cd0cee0f1e7d0f0c951592df0c9df2
 huey=ghcr.io/intuitem/ciso-assistant-community/backend:v4.5.0@sha256:dea0c18bb367a61e414db1c09e31ad2eb4cd0cee0f1e7d0f0c951592df0c9df2
 frontend=ghcr.io/intuitem/ciso-assistant-community/frontend:v4.5.0@sha256:3f5293d3f310bd1ed12986d8de7353af13a40aca5fcaa9c441cfbde71c2c212c
